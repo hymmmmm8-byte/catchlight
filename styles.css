@@ -1146,7 +1146,14 @@ button,
   gap: 16px;
 }
 
+@property --fan-reveal {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
 .color-fan-chart {
+  --fan-reveal: 0deg;
   position: relative;
   display: grid;
   width: 122px;
@@ -1156,6 +1163,17 @@ button,
   box-shadow:
     inset 0 0 0 1px rgba(255, 255, 255, 0.42),
     0 9px 20px rgba(42, 39, 46, 0.1);
+  -webkit-mask-image: conic-gradient(
+    from -90deg,
+    #000 0 var(--fan-reveal),
+    transparent var(--fan-reveal) 360deg
+  );
+  mask-image: conic-gradient(
+    from -90deg,
+    #000 0 var(--fan-reveal),
+    transparent var(--fan-reveal) 360deg
+  );
+  animation: fan-clockwise-reveal 820ms linear both;
 }
 
 .color-chart-part {
@@ -1173,8 +1191,6 @@ button,
   border-radius: 0;
   background: transparent;
   transform-origin: 50% 50%;
-  animation: fan-segment-open 620ms cubic-bezier(0.16, 0.82, 0.22, 1) both;
-  animation-delay: calc(var(--fan-index, 0) * 55ms);
   transition:
     background-color 150ms ease,
     filter 150ms ease;
@@ -1204,7 +1220,6 @@ button,
   display: grid;
   place-items: center;
   pointer-events: none;
-  animation: fan-center-open 420ms cubic-bezier(0.18, 0.9, 0.2, 1) 260ms both;
 }
 
 .color-fan-center strong {
@@ -1700,45 +1715,44 @@ button,
   will-change: transform;
 }
 
-.report-paper-stack > .report-chapter {
-  position: relative;
-  z-index: 2;
-  opacity: 0.86;
-}
-
-.report-next-sheet {
+.report-sheet {
   position: absolute;
-  z-index: 1;
-  inset: 0;
-  overflow: hidden;
-  border-radius: 10px 25px 17px 23px;
-  opacity: 0;
-  visibility: hidden;
+  inset: 0 0 auto;
+  opacity: 0.58;
   pointer-events: none;
-  transform: rotate(0.35deg) scale(0.992);
+  transform:
+    translate(
+      calc(var(--sheet-depth, 0) * 1px),
+      calc(var(--sheet-depth, 0) * 3px)
+    )
+    rotate(calc(var(--sheet-depth, 0) * 0.08deg));
   transform-origin: left center;
   transition:
-    opacity 140ms ease,
-    transform 180ms ease;
+    opacity 180ms ease,
+    transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
-.report-paper-stack.is-turning .report-next-sheet {
-  opacity: 0.86;
+.report-sheet.is-current {
+  position: relative;
+  opacity: 1;
+  pointer-events: auto;
   transform: none;
+}
+
+.report-sheet.is-current > .report-chapter {
+  opacity: 0.86;
+}
+
+.report-sheet:not(.is-current):not(.is-revealed) .report-chapter > * {
+  visibility: hidden;
+}
+
+.report-sheet.is-revealed {
+  opacity: 0.86;
+}
+
+.report-sheet.is-revealed .report-chapter > * {
   visibility: visible;
-}
-
-.report-next-sheet .report-chapter {
-  position: absolute;
-  inset: 0;
-  height: 100%;
-  min-height: 0;
-  margin: 0;
-}
-
-.report-next-sheet .report-page-hint,
-.report-next-sheet .report-sticker {
-  opacity: 0.5;
 }
 
 .report-chapter.is-page-dragging {
@@ -5420,28 +5434,12 @@ button,
   }
 }
 
-@keyframes fan-segment-open {
+@keyframes fan-clockwise-reveal {
   from {
-    opacity: 0;
-    transform: scale(0.18) rotate(-18deg);
-  }
-  62% {
-    opacity: 1;
+    --fan-reveal: 0deg;
   }
   to {
-    opacity: 1;
-    transform: scale(1) rotate(0deg);
-  }
-}
-
-@keyframes fan-center-open {
-  from {
-    opacity: 0;
-    transform: scale(0.55);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1);
+    --fan-reveal: 360deg;
   }
 }
 
@@ -6649,9 +6647,10 @@ button,
   display: none;
 }
 
-.app-shell.is-reduced-motion .color-fan-segment,
-.app-shell.is-reduced-motion .color-fan-center {
+.app-shell.is-reduced-motion .color-fan-chart {
   animation: none !important;
+  -webkit-mask-image: none;
+  mask-image: none;
 }
 
 .app-shell.is-reduced-motion .report-stage {

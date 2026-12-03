@@ -2636,35 +2636,86 @@ function getReportChapterMarkup(markup) {
 
 function renderReport() {
   const data = getReportViewModel(reportPeriod);
-  const currentPage = renderReportPageAtStep(data, reportStep);
-  const followingStep =
-    reportStep < getReportStepCount() - 1 ? reportStep + 1 : 0;
-  const followingPage = renderReportPageAtStep(data, followingStep);
-  const currentChapter = getReportChapterMarkup(currentPage);
-  const followingChapter = getReportChapterMarkup(followingPage);
-  const chapterStart = currentPage.search(
+  const stepCount = getReportStepCount();
+  const pages = Array.from({ length: stepCount }, (_, step) =>
+    renderReportPageAtStep(data, step),
+  );
+  const activePage = pages[reportStep];
+  const chapterStart = activePage.search(
     /<article class="report-chapter[^"]*"[^>]*>/,
   );
-  const chapterEnd = currentPage.lastIndexOf("</article>") + 10;
+  const chapterEnd = activePage.lastIndexOf("</article>") + 10;
+  if (chapterStart < 0) {
+    reportContent.innerHTML = activePage;
+    return;
+  }
 
-  reportContent.innerHTML =
-    chapterStart >= 0 && currentChapter && followingChapter
-      ? `${currentPage.slice(0, chapterStart)}
-          <div class="report-paper-stack">
-            <div class="report-next-sheet" aria-hidden="true">${followingChapter}</div>
-            ${currentChapter}
-          </div>
-        ${currentPage.slice(chapterEnd)}`
-      : currentPage;
+  const sheets = pages
+    .map((page, index) => {
+      const chapter = getReportChapterMarkup(page);
+      const depth = (index - reportStep + stepCount) % stepCount;
+      return `
+        <div
+          class="report-sheet ${depth === 0 ? "is-current" : ""}"
+          data-report-sheet="${index}"
+          style="--sheet-depth:${depth};z-index:${20 - depth}"
+          aria-hidden="${depth === 0 ? "false" : "true"}"
+        >
+          ${chapter}
+        </div>
+      `;
+    })
+    .join("");
+
+  reportContent.innerHTML = `${activePage.slice(0, chapterStart)}
+    <div class="report-paper-stack">
+      ${sheets}
+    </div>
+    ${activePage.slice(chapterEnd)}`;
+  syncReportSheetState();
+  window.requestAnimationFrame(() => {
+    const stack = reportContent.querySelector(".report-paper-stack");
+    if (!stack) return;
+    const pageHeights = [...stack.querySelectorAll(".report-sheet")].map(
+      (sheet) => sheet.getBoundingClientRect().height,
+    );
+    stack.style.minHeight = `${Math.max(475, ...pageHeights) + 16}px`;
+  });
+}
+
+function syncReportSheetState() {
+  const sheets = [...reportContent.querySelectorAll("[data-report-sheet]")];
+  const count = sheets.length;
+  reportContent
+    .querySelector(".report-paper-stack")
+    ?.classList.remove("is-turning");
+  sheets.forEach((sheet, index) => {
+    const depth = (index - reportStep + count) % count;
+    sheet.style.setProperty("--sheet-depth", depth);
+    sheet.style.zIndex = String(20 - depth);
+    sheet.classList.toggle("is-current", depth === 0);
+    sheet.classList.remove("is-revealed");
+    sheet.setAttribute("aria-hidden", depth === 0 ? "false" : "true");
+  });
+  reportContent
+    .querySelectorAll(".report-progress span")
+    .forEach((marker, index) => {
+      marker.classList.toggle("is-active", index === reportStep);
+    });
 }
 
 function turnReportPage(chapter, alreadyDragged = false) {
   if (!chapter) return;
   suppressReportClick = true;
   const hasNextStep = reportStep < getReportStepCount() - 1;
+  const nextStep = hasNextStep ? reportStep + 1 : 0;
   const page = reportContent.closest(".page");
   const scrollTop = page?.scrollTop || 0;
+  const nextSheet = reportContent.querySelector(
+    `[data-report-sheet="${nextStep}"]`,
+  );
   chapter.closest(".report-paper-stack")?.classList.add("is-turning");
+  nextSheet?.classList.add("is-revealed");
   chapter.style.transformOrigin = "left center";
   chapter.style.willChange = "transform, opacity";
   chapter.style.setProperty("--flip-shade", "0.82");
@@ -2675,8 +2726,14 @@ function turnReportPage(chapter, alreadyDragged = false) {
   chapter.style.opacity = "0.18";
 
   window.setTimeout(() => {
-    reportStep = hasNextStep ? reportStep + 1 : 0;
-    renderReport();
+    chapter.style.transition = "";
+    chapter.style.transform = "";
+    chapter.style.opacity = "";
+    chapter.style.filter = "";
+    chapter.style.willChange = "";
+    chapter.style.setProperty("--flip-shade", "0");
+    reportStep = nextStep;
+    syncReportSheetState();
     if (page) {
       page.scrollTop = scrollTop;
       window.requestAnimationFrame(() => {
@@ -3383,6 +3440,11 @@ function bindEvents() {
       drag.chapter
         .closest(".report-paper-stack")
         ?.classList.add("is-turning");
+      const nextStep =
+        reportStep < getReportStepCount() - 1 ? reportStep + 1 : 0;
+      reportContent
+        .querySelector(`[data-report-sheet="${nextStep}"]`)
+        ?.classList.add("is-revealed");
       drag.chapter.style.transformOrigin = "left center";
       drag.chapter.style.willChange = "transform, opacity";
       reportContent.setPointerCapture?.(event.pointerId);
@@ -3426,6 +3488,9 @@ function bindEvents() {
     drag.chapter
       .closest(".report-paper-stack")
       ?.classList.remove("is-turning");
+    reportContent
+      .querySelectorAll(".report-sheet.is-revealed")
+      .forEach((sheet) => sheet.classList.remove("is-revealed"));
     window.setTimeout(() => {
       suppressReportClick = false;
       drag.chapter.style.transition = "";
@@ -3566,7 +3631,7 @@ function bindEvents() {
       event.key === "ArrowRight"
     ) {
       const chapter = reportContent.querySelector(
-        ".report-paper-stack > .report-chapter",
+        ".report-sheet.is-current > .report-chapter",
       );
       if (chapter) {
         event.preventDefault();
@@ -3809,7 +3874,10 @@ function bindEvents() {
           button.classList.toggle("is-active", isActive);
           button.setAttribute("aria-pressed", String(isActive));
         });
-      if (!appShell.classList.contains("is-reduced-motion")) {
+      if (
+        categoryChartMode !== "fan" &&
+        !appShell.classList.contains("is-reduced-motion")
+      ) {
         chartView.animate(
           [
             { opacity: 0.2, transform: "translateY(4px) scale(0.985)" },
@@ -3834,7 +3902,10 @@ function bindEvents() {
         button.classList.toggle("is-active", isActive);
         button.setAttribute("aria-pressed", String(isActive));
       });
-      if (!appShell.classList.contains("is-reduced-motion")) {
+      if (
+        colorChartMode !== "fan" &&
+        !appShell.classList.contains("is-reduced-motion")
+      ) {
         chartView.animate(
           [
             { opacity: 0.2, transform: "translateY(4px) scale(0.985)" },
