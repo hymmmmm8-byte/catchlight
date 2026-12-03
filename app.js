@@ -2628,7 +2628,7 @@ function turnReportPage(chapter, alreadyDragged = false) {
     window.setTimeout(() => {
       suppressReportClick = false;
     }, 120);
-  }, 590);
+  }, 620);
 }
 
 function getTimelineGroups(items) {
