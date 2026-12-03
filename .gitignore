@@ -1,6 +1,8 @@
 tools/
 __pycache__/
 /dist/
+/node_modules/
+/release/
 *.log
 preview*.png
 swipepo-*.zip

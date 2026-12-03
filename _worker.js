@@ -1,4 +1,4 @@
-const SITE_USERNAME = "shiguang";
+const SITE_USERNAME = "1";
 
 async function sha256(value) {
   return new Uint8Array(
