@@ -1674,10 +1674,10 @@ button,
   padding-bottom: 32px;
 }
 
-.report-stage::before {
+.report-paper-stack::before {
   position: absolute;
   z-index: 0;
-  inset: 48px 0 1px 8px;
+  inset: 8px -4px -7px 8px;
   border-radius: 17px 27px 20px 24px;
   background: #202020;
   box-shadow: 0 19px 36px rgba(27, 25, 30, 0.2);
