@@ -1657,12 +1657,30 @@ button,
 }
 
 .report-stage {
+  position: relative;
   display: grid;
   gap: 12px;
-  padding-bottom: 4px;
+  padding: 8px 4px 4px;
   backface-visibility: hidden;
   perspective: 1100px;
   touch-action: pan-y;
+  animation: report-stage-in 360ms ease both;
+}
+
+.report-stage::before {
+  position: absolute;
+  z-index: 0;
+  inset: 48px 0 1px 8px;
+  border-radius: 17px 27px 20px 24px;
+  background: #202020;
+  box-shadow: 0 19px 36px rgba(27, 25, 30, 0.2);
+  content: "";
+  transform: rotate(1.2deg);
+}
+
+.report-stage > * {
+  position: relative;
+  z-index: 1;
 }
 
 .report-chapter.is-page-dragging {
@@ -1736,56 +1754,67 @@ button,
 .report-chapter {
   position: relative;
   min-height: 475px;
-  padding: 24px 22px;
+  padding: 27px 22px 30px 34px;
   overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.7);
-  border-radius: 15px 25px 18px 22px;
+  border: 1px solid rgba(68, 61, 52, 0.16);
+  border-radius: 10px 25px 17px 23px;
   background:
     linear-gradient(
       90deg,
-      transparent 0 25px,
-      rgba(176, 107, 111, 0.15) 25px 26px,
-      transparent 26px
+      rgba(34, 33, 31, 0.92) 0 7px,
+      transparent 7px 31px,
+      rgba(166, 118, 110, 0.2) 31px 32px,
+      transparent 32px
+    ),
+    linear-gradient(
+      90deg,
+      transparent 0 16px,
+      rgba(246, 244, 239, 0.8) 16px 19px,
+      transparent 19px
     ),
     repeating-linear-gradient(
       180deg,
-      transparent 0 31px,
-      rgba(73, 78, 91, 0.052) 31px 32px
+      transparent 0 30px,
+      rgba(75, 76, 76, 0.062) 30px 31px
     ),
     radial-gradient(
-        circle at 11px 46px,
-        rgba(60, 57, 64, 0.12) 0 3px,
-        transparent 3.5px
+        circle at 14px 53px,
+        rgba(32, 31, 29, 0.28) 0 4px,
+        rgba(250, 248, 241, 0.68) 4.5px 6px,
+        transparent 6.5px
       )
-      0 0 / 100% 70px repeat-y,
-    radial-gradient(circle at 82% 8%, rgba(255, 255, 255, 0.4), transparent 32%),
+      0 0 / 100% 78px repeat-y,
+    radial-gradient(circle at 82% 8%, rgba(255, 255, 255, 0.56), transparent 32%),
     linear-gradient(
       148deg,
-      color-mix(in srgb, var(--report-accent, #a9a1a7), white 68%),
-      rgba(246, 242, 234, 0.9)
+      color-mix(in srgb, var(--report-accent, #a9a1a7), #f4efe4 76%),
+      rgba(247, 242, 232, 0.96)
     );
   box-shadow:
-    0 20px 42px rgba(43, 40, 47, 0.13),
-    4px 5px 0 rgba(255, 255, 255, 0.28),
-    inset 0 1px 0 rgba(255, 255, 255, 0.82);
+    0 22px 40px rgba(36, 33, 30, 0.18),
+    4px 5px 0 rgba(247, 241, 229, 0.9),
+    8px 9px 0 rgba(67, 63, 58, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.84);
   backface-visibility: hidden;
   transform-origin: 100% 100%;
-  animation: report-chapter-in 460ms cubic-bezier(0.16, 0.78, 0.2, 1) both;
+  transform-style: preserve-3d;
 }
 
 .report-chapter::before {
   position: absolute;
   z-index: 3;
-  top: -1px;
-  left: 50%;
-  width: 74px;
-  height: 17px;
-  background: rgba(224, 205, 177, 0.5);
+  top: -3px;
+  left: 26%;
+  width: 95px;
+  height: 20px;
+  background:
+    linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.18), transparent),
+    rgba(219, 201, 170, 0.66);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22);
   content: "";
   opacity: 0.86;
   pointer-events: none;
-  transform: translateX(-50%) rotate(-2deg);
+  transform: rotate(-4deg);
 }
 
 .report-chapter::after {
@@ -1808,12 +1837,92 @@ button,
   pointer-events: none;
 }
 
+.report-rings {
+  position: absolute;
+  z-index: 5;
+  top: 63px;
+  left: 1px;
+  display: grid;
+  gap: 49px;
+  pointer-events: none;
+}
+
+.report-rings i {
+  display: block;
+  width: 25px;
+  height: 13px;
+  border: 3px solid rgba(142, 140, 135, 0.9);
+  border-right-color: rgba(226, 223, 215, 0.96);
+  border-bottom-color: rgba(110, 108, 103, 0.86);
+  border-radius: 999px;
+  box-shadow:
+    0 2px 3px rgba(43, 40, 38, 0.2),
+    inset 0 1px 1px rgba(255, 255, 255, 0.6);
+}
+
+.report-sticker {
+  position: absolute;
+  z-index: 5;
+  color: rgba(34, 33, 31, 0.82);
+  font-family: "Segoe Print", "KaiTi", var(--font-sans);
+  pointer-events: none;
+}
+
+.report-sticker--star-one {
+  top: 17px;
+  right: 28px;
+  font-size: 24px;
+  transform: rotate(10deg);
+}
+
+.report-sticker--star-two {
+  right: 17px;
+  bottom: 53px;
+  font-size: 18px;
+  opacity: 0.58;
+  transform: rotate(-12deg);
+}
+
+.report-page-hint {
+  position: absolute;
+  z-index: 5;
+  right: 15px;
+  bottom: 52px;
+  display: inline-flex;
+  min-height: 24px;
+  padding: 0 8px;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid rgba(45, 43, 40, 0.15);
+  background: rgba(240, 235, 224, 0.78);
+  color: rgba(43, 40, 36, 0.45);
+  font-family: "Segoe Print", "Bradley Hand", var(--font-sans);
+  font-size: 7px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  pointer-events: none;
+  transform: rotate(-2deg);
+}
+
+.report-page-hint b {
+  font-size: 12px;
+}
+
+.report-chapter .card-label {
+  color: rgba(54, 50, 46, 0.52);
+  font-family: "Segoe Print", "Bradley Hand", var(--font-sans);
+  letter-spacing: 0.13em;
+}
+
 .report-chapter h3 {
   margin: 14px 0 7px;
-  font-size: 31px;
-  font-weight: 820;
-  letter-spacing: -0.055em;
-  line-height: 1.08;
+  color: rgba(27, 26, 24, 0.9);
+  font-family: "Segoe Print", "Bradley Hand", "KaiTi", "STKaiti",
+    var(--font-sans);
+  font-size: 29px;
+  font-weight: 760;
+  letter-spacing: -0.035em;
+  line-height: 1.1;
 }
 
 .report-chapter h3 strong {
@@ -1847,6 +1956,19 @@ button,
     translateY(calc(var(--photo-index) * 7px))
     rotate(calc((var(--photo-index) - 1) * 7deg));
   transition: transform 240ms ease;
+}
+
+.report-photo::before {
+  position: absolute;
+  z-index: 2;
+  top: -6px;
+  left: 50%;
+  width: 31px;
+  height: 9px;
+  background: rgba(220, 206, 181, 0.85);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2);
+  content: "";
+  transform: translateX(-50%) rotate(-3deg);
 }
 
 .report-photo:hover {
@@ -1942,6 +2064,18 @@ button,
     radial-gradient(circle at 50% 47%, rgba(255, 255, 255, 0.4), transparent 45%),
     rgba(255, 255, 255, 0.25);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.56);
+}
+
+.report-category-art::before {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  width: 158px;
+  height: 82px;
+  border-radius: 4px 11px 6px 8px;
+  background: rgba(209, 195, 168, 0.55);
+  content: "";
+  transform: translateX(-50%) rotate(-2deg);
 }
 
 .report-category-icon {
@@ -4981,6 +5115,15 @@ button,
   to {
     opacity: 1;
     transform: scale(1);
+  }
+}
+
+@keyframes report-stage-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
   }
 }
 

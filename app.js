@@ -2544,9 +2544,31 @@ function renderReportStep(data) {
   return reportPeakMarkup(data.peakDay, "日", stepCount);
 }
 
+function decorateReportMarkup(markup) {
+  const openTagMatch = markup.match(/<article class="report-chapter[^"]*"[^>]*>/);
+  if (!openTagMatch) return markup;
+  const openIndex = openTagMatch.index + openTagMatch[0].length;
+  const closeIndex = markup.lastIndexOf("</article>");
+  if (closeIndex < openIndex) return markup;
+
+  const decorations = `
+    <span class="report-rings" aria-hidden="true">
+      ${Array.from({ length: 5 }, () => "<i></i>").join("")}
+    </span>
+    <span class="report-sticker report-sticker--star-one" aria-hidden="true">✦</span>
+    <span class="report-sticker report-sticker--star-two" aria-hidden="true">✧</span>
+    <span class="report-page-hint" aria-hidden="true">FLIP <b>↗</b></span>
+  `;
+
+  return `${markup.slice(0, openIndex)}${decorations}${markup.slice(
+    openIndex,
+    closeIndex,
+  )}${markup.slice(closeIndex)}`;
+}
+
 function renderReport() {
   const data = getReportViewModel(reportPeriod);
-  reportContent.innerHTML = renderReportStep(data);
+  reportContent.innerHTML = decorateReportMarkup(renderReportStep(data));
 }
 
 function turnReportPage(chapter, alreadyDragged = false) {
