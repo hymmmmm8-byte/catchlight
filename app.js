@@ -2,7 +2,6 @@ const appShell = document.querySelector("#appShell");
 const phoneViewport = document.querySelector("#phoneViewport");
 const albumButton = document.querySelector("#albumButton");
 const albumStage = document.querySelector("#albumStage");
-const shuffleButton = document.querySelector("#shuffleButton");
 const coverImage = document.querySelector("#coverImage");
 const coverCaption = document.querySelector("#coverCaption");
 const coverIndex = document.querySelector("#coverIndex");
@@ -76,6 +75,7 @@ const autoShuffleInput = document.querySelector("#autoShuffleInput");
 const reducedMotionInput = document.querySelector("#reducedMotionInput");
 
 const APP_UMBRELLA = "CatchLight";
+const DEFAULT_COVER_PHOTO_ID = "library-tiankong-0107";
 const MONTH_FORMATTER = new Intl.DateTimeFormat("zh-CN", {
   year: "numeric",
   month: "long",
@@ -114,6 +114,8 @@ let lastCategoryAddition = null;
 let contextCategoryId = null;
 let reportPeriod = "year";
 let reportStep = 0;
+let reportSwipeDrag = null;
+let suppressReportClick = false;
 let timelineScale = "month";
 let timelineCategoryId = "animals";
 let timelineSubcategoryId = null;
@@ -535,12 +537,39 @@ function updateCover(nextIndex = null, animate = true) {
 
   coverPhotoIndex = next;
 
-  const applyPhoto = () => {
-    const photo = photos[coverPhotoIndex];
+  const applyPhoto = (photo = photos[coverPhotoIndex]) => {
+    if (!photo) return;
     coverImage.src = photo.src;
     coverImage.alt = getAccessibleName(photo);
     coverCaption.textContent = photoCaption(photo).toUpperCase();
-    coverIndex.textContent = `NO. ${String(coverPhotoIndex + 1).padStart(2, "0")}`;
+    const numberedName = photo.name.match(/(\d+)\s*$/);
+    coverIndex.textContent = `NO. ${numberedName?.[1] || String(coverPhotoIndex + 1).padStart(3, "0")}`;
+    coverImage.classList.remove("is-changing");
+  };
+
+  if (animate) {
+    coverImage.classList.add("is-changing");
+    window.setTimeout(applyPhoto, 150);
+  } else {
+    applyPhoto();
+  }
+}
+
+function showDefaultCover(animate = false) {
+  const fixedPhoto = bundledSamplePhotos.find(
+    (photo) => photo.id === DEFAULT_COVER_PHOTO_ID,
+  );
+  if (!fixedPhoto) {
+    updateCover(0, animate);
+    return;
+  }
+
+  coverPhotoIndex = photos.findIndex((photo) => photo.id === fixedPhoto.id);
+  const applyPhoto = () => {
+    coverImage.src = fixedPhoto.src;
+    coverImage.alt = getAccessibleName(fixedPhoto);
+    coverCaption.textContent = photoCaption(fixedPhoto).toUpperCase();
+    coverIndex.textContent = "NO. 048";
     coverImage.classList.remove("is-changing");
   };
 
@@ -829,7 +858,7 @@ async function importFiles(fileList) {
   sessionPhotos = imported;
   photos = [...imported];
   updateAppSummary();
-  updateCover(null, true);
+  showDefaultCover(true);
   renderInsights();
   closeSheet(librarySheet);
   showToast(`已加入 ${imported.length} 张照片`);
@@ -840,7 +869,7 @@ function resetPhotos() {
   photos = [...samplePhotos];
   sessionPhotos = [];
   updateAppSummary();
-  updateCover(0, false);
+  showDefaultCover(false);
   renderInsights();
   closeSheet(librarySheet);
   showToast("已恢复示例相册");
@@ -1115,6 +1144,7 @@ function openViewer(
   options = {},
 ) {
   if (!nextPhotos.length || isViewerOpen) return;
+  const animateOpening = options.skipOpening !== true;
   viewerMode = options.mode || "browse";
   viewerCategoryId = options.categoryId || null;
   viewerSubcategoryId = options.subcategoryId || null;
@@ -1128,16 +1158,30 @@ function openViewer(
   viewerTrigger = trigger;
   isViewerOpen = true;
   renderStack();
-  albumStage.classList.add("is-opening");
+  window.clearTimeout(openingFadeTimer);
+  openingFadeTimer = null;
+  window.clearTimeout(viewerOpenTimer);
+  viewerOpenTimer = null;
 
+  if (!animateOpening) {
+    albumStage.classList.remove("is-opening");
+    albumOpening.classList.remove("is-opening", "is-finishing");
+    albumOpening.hidden = true;
+    viewer.hidden = false;
+    viewer.setAttribute("aria-hidden", "false");
+    void viewer.offsetWidth;
+    window.requestAnimationFrame(() => viewer.classList.add("is-open"));
+    window.setTimeout(() => closeViewerButton.focus({ preventScroll: true }), 90);
+    return;
+  }
+
+  albumStage.classList.add("is-opening");
   openingCoverImage.src = viewerPhotos[0].src;
   openingCoverImage.alt = "";
   openingPageGrid.innerHTML = shuffledCopy(viewerPhotos)
     .slice(0, 4)
     .map((photo, index) => `<img src="${photo.src}" alt="" style="--index:${index}" />`)
     .join("");
-  window.clearTimeout(openingFadeTimer);
-  openingFadeTimer = null;
   albumOpening.classList.remove("is-finishing");
   albumOpening.hidden = false;
   albumOpening.setAttribute("aria-hidden", "true");
@@ -1145,7 +1189,6 @@ function openViewer(
   window.requestAnimationFrame(() => albumOpening.classList.add("is-opening"));
 
   const revealDelay = appShell.classList.contains("is-reduced-motion") ? 90 : 840;
-  window.clearTimeout(viewerOpenTimer);
   viewerOpenTimer = window.setTimeout(() => {
     viewerOpenTimer = null;
     albumOpening.classList.add("is-finishing");
@@ -1365,14 +1408,6 @@ function shuffleViewer() {
   showToast("回忆已重新洗牌");
 }
 
-function shuffleCover() {
-  updateCover(null, true);
-  shuffleButton.classList.remove("is-spinning");
-  void shuffleButton.offsetWidth;
-  shuffleButton.classList.add("is-spinning");
-  showToast("换了一张新的封面");
-}
-
 function getColorBreakdown() {
   const classifiedPhotos = photos.filter((photo) => photo.categoryId);
   const total = Math.max(1, classifiedPhotos.length);
@@ -1518,7 +1553,7 @@ function getColorChartMarkup(breakdown, mode) {
     });
     cursor = 0;
     const fanSegments = breakdown
-      .map((family) => {
+      .map((family, index) => {
         const start = cursor;
         cursor += family.percent;
         return `
@@ -1530,7 +1565,7 @@ function getColorChartMarkup(breakdown, mode) {
             data-color="${family.color}"
             data-photo-count="${family.count}"
             aria-label="${family.name}，${family.percent}%，${family.count} 张照片"
-            style="clip-path:${getFanWedgeClip(start, cursor)}"
+            style="--fan-index:${index};clip-path:${getFanWedgeClip(start, cursor)}"
           ></button>
         `;
       })
@@ -2017,6 +2052,47 @@ function findPeakGroup(items, granularity) {
   };
 }
 
+function findFavoriteTime(items) {
+  const buckets = Array.from({ length: 12 }, (_, index) => ({
+    startHour: index * 2,
+    photos: [],
+  }));
+  items.forEach((photo) => {
+    buckets[Math.floor(photo.date.getHours() / 2)].photos.push(photo);
+  });
+  const peak = [...buckets].sort(
+    (a, b) =>
+      b.photos.length - a.photos.length ||
+      a.startHour - b.startHour,
+  )[0];
+  if (!peak?.photos.length) return null;
+
+  const periodNames = {
+    0: "深夜",
+    2: "凌晨",
+    4: "清晨",
+    6: "早晨",
+    8: "上午",
+    10: "上午",
+    12: "午间",
+    14: "下午",
+    16: "下午",
+    18: "傍晚",
+    20: "夜晚",
+    22: "深夜",
+  };
+  const start = String(peak.startHour).padStart(2, "0");
+  const end = String(peak.startHour + 2).padStart(2, "0");
+  return {
+    ...peak,
+    name: periodNames[peak.startHour],
+    rangeLabel: `${start}:00–${end}:00`,
+    count: peak.photos.length,
+    share: Math.round((peak.photos.length / Math.max(1, items.length)) * 100),
+    topCategory: summarizeTopCategory(peak.photos),
+  };
+}
+
 function getReportViewModel(type) {
   const anchor = getReportAnchor();
   const range = getPeriodRange(type, anchor);
@@ -2071,6 +2147,7 @@ function getReportViewModel(type) {
     subcategoryCounts,
     peakMonth: findPeakGroup(currentPhotos, "month"),
     peakDay: findPeakGroup(currentPhotos, "day"),
+    favoriteTime: findFavoriteTime(currentPhotos),
     difference,
     share,
     favoritePhotos,
@@ -2121,7 +2198,7 @@ function reportPhotosMarkup(items, fallbackPhotos = []) {
 }
 
 function getReportStepCount() {
-  if (reportPeriod === "year") return 6;
+  if (reportPeriod === "year") return 7;
   if (reportPeriod === "month") return 4;
   return 3;
 }
@@ -2149,6 +2226,62 @@ function formatPhotoMoment(date) {
   ).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
 }
 
+function reportFavoriteTimeMarkup(data, stepCount) {
+  const slot = data.favoriteTime;
+  const top = slot?.topCategory;
+  const startDegrees = slot ? (slot.startHour / 24) * 360 : 0;
+  const endDegrees = slot ? ((slot.startHour + 2) / 24) * 360 : 0;
+  return `
+    <div class="report-stage">
+      <div class="report-topline">
+        ${reportPeriodSwitchMarkup()}
+        <div class="report-progress" aria-label="报告进度">
+          ${Array.from({ length: stepCount }, (_, index) =>
+            `<span class="${index === reportStep ? "is-active" : ""}"></span>`,
+          ).join("")}
+        </div>
+      </div>
+      <article class="report-chapter report-favorite-time" style="--report-accent:${top?.color || "#a5a1a8"};--time-start:${startDegrees}deg;--time-end:${endDegrees}deg">
+        <p class="card-label">CHAPTER 04 · YOUR FAVORITE HOUR</p>
+        <div class="report-clock" aria-hidden="true">
+          <span>${slot?.name || "暂无"}</span>
+          <strong>${slot?.rangeLabel || "--:--"}</strong>
+          <small>${slot?.count || 0} FRAMES</small>
+        </div>
+        <h3>一天里，你最喜欢在<br><strong>${slot?.name || "某个时刻"}</strong>拍照</h3>
+        <p class="report-chapter-copy">
+          ${
+            slot
+              ? `最常按下快门的时间段是 <strong>${slot.rangeLabel}</strong>，共 <strong>${slot.count}</strong> 张，占 ${data.label}照片的 <strong>${slot.share}%</strong>。`
+              : "这个时间范围里还没有带时间的照片。"
+          }
+        </p>
+        <div class="report-time-photos">
+          ${reportPhotosMarkup(slot?.photos || [], data.currentPhotos)}
+        </div>
+        ${
+          top
+            ? `<div class="report-category-highlight">
+                <span class="report-category-highlight-icon">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#${getReportCategoryIcon(top.category)}"></use></svg>
+                </span>
+                <span>
+                  <small>这个时段拍得最多</small>
+                  <strong>${top.name}</strong>
+                  <em>${top.count} 张 · ${top.share}%</em>
+                </span>
+              </div>`
+            : ""
+        }
+        ${reportActionsMarkup(
+          reportStep === stepCount - 1,
+          "继续看这一年的数字",
+        )}
+      </article>
+    </div>
+  `;
+}
+
 function reportInsightsMarkup(data, stepCount) {
   const latest = data.latestPhoto;
   const latestCategory = getRootCategoryForPhoto(latest)?.name || "尚未分类";
@@ -2173,8 +2306,8 @@ function reportInsightsMarkup(data, stepCount) {
         </div>
       </div>
       <article class="report-chapter report-insights" style="--report-accent:${latest ? getRootCategoryForPhoto(latest)?.color || "#a5a1a8" : "#a5a1a8"}">
-        <p class="card-label">CHAPTER 04 · YOUR YEAR IN NUMBERS</p>
-        <h3>这一年的拾光，<br>藏在 <strong>四件小事</strong> 里</h3>
+        <p class="card-label">CHAPTER 05 · YOUR YEAR IN NUMBERS</p>
+        <h3>这一年的拾光，<br>还藏在 <strong>这些小事</strong> 里</h3>
         <div class="report-insight-grid">
           <article>
             <span class="report-insight-icon">
@@ -2232,6 +2365,7 @@ function reportInsightsMarkup(data, stepCount) {
 
 function reportPeakMarkup(peak, unitName, stepCount, nextLabel = "继续看") {
   const top = peak?.topCategory;
+  const chapterNumber = String(reportStep + 1).padStart(2, "0");
   const categoryName = top?.name || "尚未分类";
   const categoryCount = top?.count || 0;
   const categoryShare = top?.share || 0;
@@ -2252,7 +2386,7 @@ function reportPeakMarkup(peak, unitName, stepCount, nextLabel = "继续看") {
         </div>
       </div>
       <article class="report-chapter report-peak" style="--report-accent:${top?.color || "#9b969d"}">
-        <p class="card-label">MOST PHOTOGRAPHED ${unitName === "月" ? "MONTH" : "DAY"}</p>
+        <p class="card-label">CHAPTER ${chapterNumber} · MOST PHOTOGRAPHED ${unitName === "月" ? "MONTH" : "DAY"}</p>
         <div class="report-time-art" aria-hidden="true">
           <span>${unitName}</span>
           <strong>${peak?.shortLabel || "--"}</strong>
@@ -2395,7 +2529,7 @@ function renderReportStep(data) {
         ${reportActionsMarkup(
           reportStep === stepCount - 1,
           reportPeriod === "year"
-            ? "继续看最热闹的月份"
+            ? "继续看你偏爱的时刻"
             : "继续看照片最多的一天",
         )}
       </article>
@@ -2405,12 +2539,18 @@ function renderReportStep(data) {
 
   if (reportStep === 3) {
     if (reportPeriod === "year") {
-      return reportInsightsMarkup(data, stepCount);
+      return reportFavoriteTimeMarkup(data, stepCount);
     }
     return reportPeakMarkup(data.peakDay, "日", stepCount);
   }
 
   if (reportStep === 4) {
+    if (reportPeriod === "year") {
+      return reportInsightsMarkup(data, stepCount);
+    }
+  }
+
+  if (reportStep === 5) {
     return reportPeakMarkup(
       data.peakMonth,
       "月",
@@ -2930,7 +3070,6 @@ function bindEvents() {
   photoLightbox
     .querySelector("[data-close-lightbox]")
     .addEventListener("click", closePhotoLightbox);
-  shuffleButton.addEventListener("click", shuffleCover);
   addPhotosButton.addEventListener("click", () => photoInput.click());
   resetPhotosButton.addEventListener("click", resetPhotos);
   photoInput.addEventListener("change", (event) => {
@@ -2960,6 +3099,12 @@ function bindEvents() {
   });
 
   reportContent.addEventListener("click", (event) => {
+    if (suppressReportClick) {
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
+
     const periodButton = event.target.closest("[data-report-period]");
     if (periodButton) {
       reportPeriod = periodButton.dataset.reportPeriod;
@@ -3008,8 +3153,94 @@ function bindEvents() {
       `${category.name}的回忆`,
       `${category.name}分类`,
       reportCategory,
-      { categoryId: category.id },
+      { categoryId: category.id, skipOpening: true },
     );
+  });
+
+  reportContent.addEventListener("pointerdown", (event) => {
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    const stage = event.target.closest(".report-stage");
+    if (!stage) return;
+    reportSwipeDrag = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      deltaX: 0,
+      deltaY: 0,
+      stage,
+      horizontal: false,
+    };
+  });
+
+  reportContent.addEventListener("pointermove", (event) => {
+    const drag = reportSwipeDrag;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    drag.deltaX = event.clientX - drag.startX;
+    drag.deltaY = event.clientY - drag.startY;
+    if (
+      !drag.horizontal &&
+      Math.abs(drag.deltaX) > 9 &&
+      Math.abs(drag.deltaX) > Math.abs(drag.deltaY) * 1.15
+    ) {
+      drag.horizontal = true;
+      drag.stage.classList.add("is-page-dragging");
+      reportContent.setPointerCapture?.(event.pointerId);
+    }
+    if (!drag.horizontal) return;
+    event.preventDefault();
+    const offset = Math.min(0, drag.deltaX);
+    drag.stage.style.transform = `translateX(${(offset * 0.78).toFixed(1)}px) rotateY(${(offset / 22).toFixed(2)}deg) scale(${(1 - Math.min(Math.abs(offset), 180) / 2600).toFixed(3)})`;
+    drag.stage.style.opacity = String(
+      Math.max(0.58, 1 - Math.abs(offset) / 520),
+    );
+  });
+
+  const finishReportSwipe = (event, cancelled = false) => {
+    const drag = reportSwipeDrag;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    reportSwipeDrag = null;
+    if (!drag.horizontal) return;
+    drag.stage.classList.remove("is-page-dragging");
+    suppressReportClick = true;
+    const shouldTurn =
+      !cancelled &&
+      drag.deltaX < -54 &&
+      Math.abs(drag.deltaX) > Math.abs(drag.deltaY);
+    const hasNextStep = reportStep < getReportStepCount() - 1;
+    drag.stage.style.transition =
+      "transform 300ms cubic-bezier(.18,.78,.2,1), opacity 240ms ease";
+
+    if (shouldTurn && hasNextStep) {
+      drag.stage.style.transform =
+        "translateX(-105%) rotateY(-18deg) scale(.97)";
+      drag.stage.style.opacity = "0";
+      window.setTimeout(() => {
+        reportStep += 1;
+        renderReport();
+        const page = reportContent.closest(".page");
+        if (page) page.scrollTop = 0;
+        window.setTimeout(() => {
+          suppressReportClick = false;
+        }, 120);
+      }, 280);
+      return;
+    }
+
+    drag.stage.style.transform = "";
+    drag.stage.style.opacity = "";
+    if (shouldTurn && !hasNextStep) showToast("已经是报告的最后一页");
+    window.setTimeout(() => {
+      suppressReportClick = false;
+      drag.stage.style.transition = "";
+    }, 320);
+  };
+
+  reportContent.addEventListener("pointerup", (event) => {
+    finishReportSwipe(event);
+  });
+
+  reportContent.addEventListener("pointercancel", (event) => {
+    finishReportSwipe(event, true);
   });
 
   autoShuffleInput.addEventListener("change", () => {
@@ -3213,6 +3444,7 @@ function bindEvents() {
           ? category.parentId
           : category?.id || null,
         subcategoryId: category?.parentId ? category.id : null,
+        skipOpening: true,
       },
     );
   });
@@ -3343,6 +3575,7 @@ function bindEvents() {
           categoryId:
             category.id === "unclassified" ? null : parent?.id || category.id,
           subcategoryId: parent ? category.id : null,
+          skipOpening: true,
         },
       );
       return;
@@ -3360,6 +3593,7 @@ function bindEvents() {
       `${family.name}色的回忆`,
       `${family.name}主色`,
       colorButton,
+      { skipOpening: true },
     );
   });
 
@@ -3397,7 +3631,7 @@ function initialize() {
     }
   });
   updateAppSummary();
-  updateCover(0, false);
+  showDefaultCover(false);
   renderInsights();
   restartAutoShuffle();
   setFloatSpeed("medium");
