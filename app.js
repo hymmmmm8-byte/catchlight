@@ -2557,6 +2557,8 @@ function decorateReportMarkup(markup) {
     </span>
     <span class="report-sticker report-sticker--star-one" aria-hidden="true">✦</span>
     <span class="report-sticker report-sticker--star-two" aria-hidden="true">✧</span>
+    <span class="report-flip-shadow" aria-hidden="true"></span>
+    <span class="report-flip-sheen" aria-hidden="true"></span>
     <span class="report-page-hint" aria-hidden="true">FLIP <b>↗</b></span>
   `;
 
@@ -2575,13 +2577,14 @@ function turnReportPage(chapter, alreadyDragged = false) {
   if (!chapter) return;
   suppressReportClick = true;
   const hasNextStep = reportStep < getReportStepCount() - 1;
-  chapter.style.transformOrigin = "100% 100%";
+  chapter.style.transformOrigin = "left center";
+  chapter.style.willChange = "transform, opacity";
+  chapter.style.setProperty("--flip-shade", "0.82");
   if (!alreadyDragged) void chapter.offsetWidth;
   chapter.style.transition =
-    "transform 420ms cubic-bezier(.22,.72,.24,1), opacity 260ms ease, box-shadow 360ms ease";
-  chapter.style.transform =
-    "translate3d(-9%, -1%, 0) rotateY(-13deg) rotateZ(-1.2deg) scale(.985)";
-  chapter.style.opacity = "0.32";
+    "transform 620ms cubic-bezier(.25,.46,.45,.94), opacity 420ms ease";
+  chapter.style.transform = "rotateY(-82deg)";
+  chapter.style.opacity = "0.18";
 
   window.setTimeout(() => {
     reportStep = hasNextStep ? reportStep + 1 : 0;
@@ -2591,7 +2594,7 @@ function turnReportPage(chapter, alreadyDragged = false) {
     window.setTimeout(() => {
       suppressReportClick = false;
     }, 120);
-  }, 350);
+  }, 590);
 }
 
 function getTimelineGroups(items) {
@@ -3223,15 +3226,22 @@ function bindEvents() {
     ) {
       drag.horizontal = true;
       drag.chapter.classList.add("is-page-dragging");
-      drag.chapter.style.transformOrigin = "100% 100%";
+      drag.chapter.style.transformOrigin = "left center";
+      drag.chapter.style.willChange = "transform, opacity";
       reportContent.setPointerCapture?.(event.pointerId);
     }
     if (!drag.horizontal) return;
     event.preventDefault();
     const offset = Math.min(0, drag.deltaX);
-    drag.chapter.style.transform = `translate3d(${(offset * 0.1).toFixed(1)}px, ${(Math.abs(offset) * 0.012).toFixed(1)}px, 0) rotateY(${(offset / 22).toFixed(2)}deg) rotateZ(${(offset / 260).toFixed(2)}deg) scale(${(1 - Math.min(Math.abs(offset), 180) / 4000).toFixed(3)})`;
+    const angle = Math.max(-62, offset / 4.2);
+    const progress = Math.abs(angle) / 82;
+    drag.chapter.style.transform = `rotateY(${angle.toFixed(2)}deg)`;
+    drag.chapter.style.setProperty(
+      "--flip-shade",
+      Math.min(0.82, progress * 1.15).toFixed(3),
+    );
     drag.chapter.style.opacity = String(
-      Math.max(0.72, 1 - Math.abs(offset) / 780),
+      Math.max(0.58, 1 - progress * 0.62),
     );
   });
 
@@ -3252,13 +3262,15 @@ function bindEvents() {
 
     suppressReportClick = true;
     drag.chapter.style.transition =
-      "transform 260ms cubic-bezier(.18,.78,.2,1), opacity 220ms ease";
+      "transform 320ms cubic-bezier(.55,.055,.675,.19), opacity 240ms ease";
     drag.chapter.style.transform = "";
     drag.chapter.style.opacity = "";
+    drag.chapter.style.setProperty("--flip-shade", "0");
     window.setTimeout(() => {
       suppressReportClick = false;
       drag.chapter.style.transition = "";
-    }, 280);
+      drag.chapter.style.willChange = "";
+    }, 340);
   };
 
   reportContent.addEventListener("pointerup", (event) => {
@@ -3386,6 +3398,18 @@ function bindEvents() {
     if (!photoLightbox.hidden && event.key === "ArrowRight") {
       event.preventDefault();
       stepPhotoLightbox(1);
+    }
+    if (
+      activePage === "report" &&
+      photoLightbox.hidden &&
+      !isViewerOpen &&
+      event.key === "ArrowRight"
+    ) {
+      const chapter = reportContent.querySelector(".report-chapter");
+      if (chapter) {
+        event.preventDefault();
+        turnReportPage(chapter);
+      }
     }
     if ((event.key === " " || event.key === "Enter") && document.activeElement === albumButton) {
       event.preventDefault();

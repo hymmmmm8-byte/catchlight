@@ -1662,7 +1662,7 @@ button,
   gap: 12px;
   padding: 8px 4px 4px;
   backface-visibility: hidden;
-  perspective: 1100px;
+  perspective: 2000px;
   touch-action: pan-y;
   animation: report-stage-in 360ms ease both;
 }
@@ -1796,7 +1796,7 @@ button,
     8px 9px 0 rgba(67, 63, 58, 0.16),
     inset 0 1px 0 rgba(255, 255, 255, 0.84);
   backface-visibility: hidden;
-  transform-origin: 100% 100%;
+  transform-origin: left center;
   transform-style: preserve-3d;
 }
 
@@ -1881,6 +1881,35 @@ button,
   font-size: 18px;
   opacity: 0.58;
   transform: rotate(-12deg);
+}
+
+.report-flip-shadow,
+.report-flip-sheen {
+  position: absolute;
+  z-index: 6;
+  inset: 0;
+  pointer-events: none;
+}
+
+.report-flip-shadow {
+  background: linear-gradient(
+    90deg,
+    transparent 38%,
+    rgba(42, 37, 32, 0.08) 62%,
+    rgba(31, 28, 25, 0.34) 100%
+  );
+  opacity: var(--flip-shade, 0);
+  mix-blend-mode: multiply;
+}
+
+.report-flip-sheen {
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.32),
+    transparent 24% 72%,
+    rgba(255, 255, 255, 0.5)
+  );
+  opacity: calc(var(--flip-shade, 0) * 0.42);
 }
 
 .report-page-hint {
@@ -6314,4 +6343,13 @@ button,
 .app-shell.is-reduced-motion .color-fan-segment,
 .app-shell.is-reduced-motion .color-fan-center {
   animation: none !important;
+}
+
+.app-shell.is-reduced-motion .report-stage {
+  animation: none;
+}
+
+.app-shell.is-reduced-motion .report-chapter {
+  transform: none !important;
+  transition: opacity 120ms linear !important;
 }
