@@ -76,6 +76,12 @@ const reducedMotionInput = document.querySelector("#reducedMotionInput");
 
 const APP_UMBRELLA = "CatchLight";
 const DEFAULT_COVER_PHOTO_ID = "library-tiankong-0107";
+const ANNUAL_COVER_PHOTO_IDS = [
+  "library-tiankong-0107",
+  "library-zhuzhu-0027",
+  "library-meishi-0252",
+  "library-jingbao-0183",
+];
 const MONTH_FORMATTER = new Intl.DateTimeFormat("zh-CN", {
   year: "numeric",
   month: "long",
@@ -120,6 +126,9 @@ let timelineScale = "month";
 let timelineCategoryId = "animals";
 let timelineSubcategoryId = null;
 let timelineGroups = [];
+const timelinePhotoIndices = new Map();
+let timelineSwipeDrag = null;
+let suppressTimelineClick = false;
 let usageByDay = {};
 let usageSessionStartedAt = null;
 let timelineEntries = {};
@@ -2403,6 +2412,46 @@ function reportPeakMarkup(peak, unitName, stepCount, nextLabel = "继续看") {
   `;
 }
 
+function reportAnnualCoverMarkup(data, stepCount) {
+  const coverPhotos = ANNUAL_COVER_PHOTO_IDS.map((photoId) =>
+    bundledSamplePhotos.find((photo) => photo.id === photoId),
+  ).filter(Boolean);
+  return `
+    <div class="report-stage">
+      <div class="report-topline">
+        ${reportPeriodSwitchMarkup()}
+        <div class="report-progress" aria-label="报告进度">
+          ${Array.from({ length: stepCount }, (_, index) =>
+            `<span class="${index === reportStep ? "is-active" : ""}"></span>`,
+          ).join("")}
+        </div>
+      </div>
+      <article class="report-chapter report-annual-cover">
+        <button class="annual-cover-open" type="button" data-report-open-cover aria-label="点击查看你的 2026 年度报告">
+          <span class="annual-cover-collage" aria-hidden="true">
+            ${coverPhotos
+              .map(
+                (photo, index) => `
+                  <span class="annual-cover-photo" style="--cover-photo-index:${index}">
+                    <img src="${photo.src}" alt="" />
+                    <small>${photo.sourceCategory}</small>
+                  </span>
+                `,
+              )
+              .join("")}
+          </span>
+          <span class="annual-cover-copy">
+            <small>MY PRIVATE YEARBOOK · ${data.label}</small>
+            <strong>2026</strong>
+            <span>点击查看你的 2026 <i aria-hidden="true">↗</i></span>
+            <em>${data.currentPhotos.length} 张照片 · ${data.cityCount} 座城市</em>
+          </span>
+        </button>
+      </article>
+    </div>
+  `;
+}
+
 function renderReportStep(data) {
   const periodName = { year: "年度", month: "月度", day: "日度" }[reportPeriod];
   const comparison = comparisonText(data.difference, data.previousLabel);
@@ -2432,6 +2481,9 @@ function renderReportStep(data) {
   `;
 
   if (reportStep === 0) {
+    if (reportPeriod === "year") {
+      return reportAnnualCoverMarkup(data, stepCount);
+    }
     return `
       <div class="report-stage">
         <div class="report-topline">
@@ -2691,6 +2743,63 @@ function getTimelineCategoryPhotos() {
   return timelineCategoryId ? getPhotosForCategory(timelineCategoryId) : photos;
 }
 
+function getTimelinePhotoStackKey(group) {
+  return [
+    timelineCategoryId || "all",
+    timelineSubcategoryId || "all",
+    timelineScale,
+    group.key,
+  ].join("|");
+}
+
+function getTimelinePhotoIndex(group) {
+  const key = getTimelinePhotoStackKey(group);
+  const savedIndex = timelinePhotoIndices.get(key) || 0;
+  return Math.min(Math.max(0, savedIndex), Math.max(0, group.photos.length - 1));
+}
+
+function getTimelinePhotoStackMarkup(group, index, side) {
+  const currentIndex = getTimelinePhotoIndex(group);
+  const currentPhoto = group.photos[currentIndex];
+  const layerCount = Math.min(3, group.photos.length);
+  const layers = Array.from({ length: layerCount }, (_, depth) => {
+    const photo = group.photos[(currentIndex + depth) % group.photos.length];
+    return `
+      <span class="timeline-photo-layer ${depth === 0 ? "is-top" : ""}" style="--layer:${depth}" aria-hidden="${depth ? "true" : "false"}">
+        <img src="${photo.src}" alt="${depth ? "" : getAccessibleName(currentPhoto)}" ${depth ? 'loading="lazy"' : ""} />
+      </span>
+    `;
+  }).reverse().join("");
+
+  return `
+    <button
+      class="timeline-sample timeline-photo-stack timeline-sample--${side}"
+      type="button"
+      data-timeline-node="${index}"
+      data-timeline-stack="${index}"
+      aria-label="查看${group.label}的全部${group.photos.length}张照片；当前第${currentIndex + 1}张，左滑查看下一张，右滑查看上一张"
+    >
+      ${layers}
+      <span class="timeline-stack-count">${currentIndex + 1} / ${group.photos.length}</span>
+    </button>
+  `;
+}
+
+function stepTimelinePhotoStack(groupIndex, direction) {
+  const group = timelineGroups[groupIndex];
+  if (!group || group.photos.length < 2) return false;
+  const key = getTimelinePhotoStackKey(group);
+  const currentIndex = getTimelinePhotoIndex(group);
+  const nextIndex =
+    (currentIndex + direction + group.photos.length) % group.photos.length;
+  timelinePhotoIndices.set(key, nextIndex);
+  const page = timelineContent.closest(".page");
+  const scrollTop = page?.scrollTop || 0;
+  renderTimeline();
+  if (page) page.scrollTop = scrollTop;
+  return true;
+}
+
 function renderTimeline() {
   const categoryPhotos = getTimelineCategoryPhotos();
   const groups = getTimelineGroups(categoryPhotos);
@@ -2766,20 +2875,13 @@ function renderTimeline() {
         ${groups.length
           ? groups
               .map((group, index) => {
-                const sample = group.photos[0];
                 const isLeft = index % 2 === 0;
                 const entry = getTimelineEntry(timelineScale, group.key);
-                const photoMarkup = `
-                  <button
-                    class="timeline-sample timeline-sample--${isLeft ? "left" : "right"}"
-                    type="button"
-                    data-timeline-node="${index}"
-                    aria-label="查看${group.label}的全部${group.photos.length}张照片"
-                  >
-                    <img src="${sample.src}" alt="" loading="lazy" />
-                    <span>${group.photos.length} 张</span>
-                  </button>
-                `;
+                const photoMarkup = getTimelinePhotoStackMarkup(
+                  group,
+                  index,
+                  isLeft ? "left" : "right",
+                );
                 const dateMarkup = `
                   <div class="timeline-date-cell timeline-date-cell--${isLeft ? "right" : "left"}">
                     <button
@@ -3197,6 +3299,12 @@ function bindEvents() {
       return;
     }
 
+    const coverOpenButton = event.target.closest("[data-report-open-cover]");
+    if (coverOpenButton) {
+      turnReportPage(coverOpenButton.closest(".report-chapter"));
+      return;
+    }
+
     const reportPhoto = event.target.closest("[data-report-photo]");
     if (reportPhoto) {
       openPhotoLightbox(reportPhoto.dataset.reportPhoto, photos, reportPhoto);
@@ -3479,6 +3587,12 @@ function bindEvents() {
   window.visualViewport?.addEventListener("resize", updatePhoneScale);
 
   timelineContent.addEventListener("click", (event) => {
+    if (suppressTimelineClick) {
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
+
     const scaleButton = event.target.closest("[data-timeline-scale]");
     if (scaleButton) {
       timelineScale = scaleButton.dataset.timelineScale;
@@ -3539,6 +3653,73 @@ function bindEvents() {
         skipOpening: true,
       },
     );
+  });
+
+  timelineContent.addEventListener("pointerdown", (event) => {
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    const stack = event.target.closest("[data-timeline-stack]");
+    if (!stack) return;
+    timelineSwipeDrag = {
+      pointerId: event.pointerId,
+      stack,
+      groupIndex: Number(stack.dataset.timelineStack),
+      startX: event.clientX,
+      startY: event.clientY,
+      deltaX: 0,
+      deltaY: 0,
+      horizontal: false,
+    };
+  });
+
+  timelineContent.addEventListener("pointermove", (event) => {
+    const drag = timelineSwipeDrag;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    drag.deltaX = event.clientX - drag.startX;
+    drag.deltaY = event.clientY - drag.startY;
+    if (
+      !drag.horizontal &&
+      Math.abs(drag.deltaX) > 8 &&
+      Math.abs(drag.deltaX) > Math.abs(drag.deltaY) * 1.2
+    ) {
+      drag.horizontal = true;
+      drag.stack.classList.add("is-swiping");
+      timelineContent.setPointerCapture?.(event.pointerId);
+    }
+    if (!drag.horizontal) return;
+    event.preventDefault();
+    drag.stack.style.setProperty(
+      "--stack-drag-x",
+      `${Math.max(-42, Math.min(42, drag.deltaX * 0.24)).toFixed(1)}px`,
+    );
+  });
+
+  const finishTimelinePhotoSwipe = (event, cancelled = false) => {
+    const drag = timelineSwipeDrag;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    timelineSwipeDrag = null;
+    if (!drag.horizontal) return;
+    suppressTimelineClick = true;
+    drag.stack.classList.remove("is-swiping");
+    const shouldAdvance =
+      !cancelled &&
+      Math.abs(drag.deltaX) > 34 &&
+      Math.abs(drag.deltaX) > Math.abs(drag.deltaY);
+    if (shouldAdvance) {
+      stepTimelinePhotoStack(drag.groupIndex, drag.deltaX < 0 ? 1 : -1);
+    } else {
+      drag.stack.style.setProperty("--stack-drag-x", "0px");
+    }
+    window.setTimeout(() => {
+      suppressTimelineClick = false;
+    }, 180);
+  };
+
+  timelineContent.addEventListener("pointerup", (event) => {
+    finishTimelinePhotoSwipe(event);
+  });
+
+  timelineContent.addEventListener("pointercancel", (event) => {
+    finishTimelinePhotoSwipe(event, true);
   });
 
   compositionContent.addEventListener("pointerover", (event) => {
