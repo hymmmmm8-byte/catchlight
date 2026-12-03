@@ -1659,12 +1659,16 @@ button,
 .report-stage {
   position: relative;
   display: grid;
-  gap: 12px;
+  gap: 16px;
   padding: 8px 4px 4px;
   backface-visibility: hidden;
   perspective: 2000px;
   touch-action: pan-y;
   animation: report-stage-in 360ms ease both;
+}
+
+.page--content[data-page="report"] .content-stack {
+  padding-top: 14px;
 }
 
 .report-stage::before {
@@ -1681,6 +1685,51 @@ button,
 .report-stage > * {
   position: relative;
   z-index: 1;
+}
+
+.report-paper-stack {
+  position: relative;
+  z-index: 2;
+  margin-top: 4px;
+  perspective: 2000px;
+  transform-style: preserve-3d;
+  animation: report-journal-float 5.2s ease-in-out infinite;
+}
+
+.report-paper-stack > .report-chapter {
+  position: relative;
+  z-index: 2;
+  opacity: 0.86;
+}
+
+.report-next-sheet {
+  position: absolute;
+  z-index: 1;
+  inset: 5px 3px -4px 5px;
+  overflow: hidden;
+  border-radius: 10px 25px 17px 23px;
+  opacity: 0;
+  pointer-events: none;
+  transform: rotate(0.7deg) scale(0.985);
+  transform-origin: left center;
+  transition: opacity 160ms ease;
+}
+
+.report-paper-stack.is-turning .report-next-sheet {
+  opacity: 0.94;
+}
+
+.report-next-sheet .report-chapter {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  min-height: 0;
+  margin: 0;
+}
+
+.report-next-sheet .report-page-hint,
+.report-next-sheet .report-sticker {
+  opacity: 0.5;
 }
 
 .report-chapter.is-page-dragging {
@@ -5152,6 +5201,16 @@ button,
   }
   to {
     opacity: 1;
+  }
+}
+
+@keyframes report-journal-float {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-0.12deg);
+  }
+  50% {
+    transform: translateY(-5px) rotate(0.12deg);
   }
 }
 

@@ -2568,15 +2568,49 @@ function decorateReportMarkup(markup) {
   )}${markup.slice(closeIndex)}`;
 }
 
+function renderReportPageAtStep(data, step) {
+  const currentStep = reportStep;
+  reportStep = step;
+  const markup = decorateReportMarkup(renderReportStep(data));
+  reportStep = currentStep;
+  return markup;
+}
+
+function getReportChapterMarkup(markup) {
+  const start = markup.search(/<article class="report-chapter[^"]*"[^>]*>/);
+  const end = markup.lastIndexOf("</article>");
+  return start >= 0 && end >= start ? markup.slice(start, end + 10) : "";
+}
+
 function renderReport() {
   const data = getReportViewModel(reportPeriod);
-  reportContent.innerHTML = decorateReportMarkup(renderReportStep(data));
+  const currentPage = renderReportPageAtStep(data, reportStep);
+  const followingStep =
+    reportStep < getReportStepCount() - 1 ? reportStep + 1 : 0;
+  const followingPage = renderReportPageAtStep(data, followingStep);
+  const currentChapter = getReportChapterMarkup(currentPage);
+  const followingChapter = getReportChapterMarkup(followingPage);
+  const chapterStart = currentPage.search(
+    /<article class="report-chapter[^"]*"[^>]*>/,
+  );
+  const chapterEnd = currentPage.lastIndexOf("</article>") + 10;
+
+  reportContent.innerHTML =
+    chapterStart >= 0 && currentChapter && followingChapter
+      ? `${currentPage.slice(0, chapterStart)}
+          <div class="report-paper-stack">
+            <div class="report-next-sheet" aria-hidden="true">${followingChapter}</div>
+            ${currentChapter}
+          </div>
+        ${currentPage.slice(chapterEnd)}`
+      : currentPage;
 }
 
 function turnReportPage(chapter, alreadyDragged = false) {
   if (!chapter) return;
   suppressReportClick = true;
   const hasNextStep = reportStep < getReportStepCount() - 1;
+  chapter.closest(".report-paper-stack")?.classList.add("is-turning");
   chapter.style.transformOrigin = "left center";
   chapter.style.willChange = "transform, opacity";
   chapter.style.setProperty("--flip-shade", "0.82");
@@ -3226,6 +3260,9 @@ function bindEvents() {
     ) {
       drag.horizontal = true;
       drag.chapter.classList.add("is-page-dragging");
+      drag.chapter
+        .closest(".report-paper-stack")
+        ?.classList.add("is-turning");
       drag.chapter.style.transformOrigin = "left center";
       drag.chapter.style.willChange = "transform, opacity";
       reportContent.setPointerCapture?.(event.pointerId);
@@ -3266,6 +3303,9 @@ function bindEvents() {
     drag.chapter.style.transform = "";
     drag.chapter.style.opacity = "";
     drag.chapter.style.setProperty("--flip-shade", "0");
+    drag.chapter
+      .closest(".report-paper-stack")
+      ?.classList.remove("is-turning");
     window.setTimeout(() => {
       suppressReportClick = false;
       drag.chapter.style.transition = "";
@@ -3405,7 +3445,9 @@ function bindEvents() {
       !isViewerOpen &&
       event.key === "ArrowRight"
     ) {
-      const chapter = reportContent.querySelector(".report-chapter");
+      const chapter = reportContent.querySelector(
+        ".report-paper-stack > .report-chapter",
+      );
       if (chapter) {
         event.preventDefault();
         turnReportPage(chapter);
