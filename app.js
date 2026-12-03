@@ -2680,6 +2680,9 @@ function renderReport() {
       (sheet) => sheet.getBoundingClientRect().height,
     );
     stack.style.minHeight = `${Math.max(475, ...pageHeights) + 16}px`;
+    stack.querySelectorAll("img").forEach((image) => {
+      image.decode?.().catch(() => {});
+    });
   });
 }
 
@@ -3874,10 +3877,7 @@ function bindEvents() {
           button.classList.toggle("is-active", isActive);
           button.setAttribute("aria-pressed", String(isActive));
         });
-      if (
-        categoryChartMode !== "fan" &&
-        !appShell.classList.contains("is-reduced-motion")
-      ) {
+      if (!appShell.classList.contains("is-reduced-motion")) {
         chartView.animate(
           [
             { opacity: 0.2, transform: "translateY(4px) scale(0.985)" },
@@ -3902,10 +3902,7 @@ function bindEvents() {
         button.classList.toggle("is-active", isActive);
         button.setAttribute("aria-pressed", String(isActive));
       });
-      if (
-        colorChartMode !== "fan" &&
-        !appShell.classList.contains("is-reduced-motion")
-      ) {
+      if (!appShell.classList.contains("is-reduced-motion")) {
         chartView.animate(
           [
             { opacity: 0.2, transform: "translateY(4px) scale(0.985)" },
