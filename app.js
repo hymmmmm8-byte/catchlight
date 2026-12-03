@@ -608,7 +608,7 @@ function updateAppSummary() {
           data-photo-id="${photo.id}"
           aria-label="打开${getAccessibleName(photo)}"
         >
-          <img src="${photo.src}" alt="${getAccessibleName(photo)}" loading="lazy" />
+          <img src="${photo.src}" alt="${getAccessibleName(photo)}" loading="lazy" decoding="async" />
           ${photo.isSample ? "<span>示例</span>" : ""}
         </button>
       `,
@@ -944,7 +944,7 @@ function renderStack() {
           aria-label="${index === 0 ? `打开${getAccessibleName(photo)}` : ""}"
           style="--depth:${index};z-index:${20 - index}"
         >
-          <img src="${photo.src}" alt="${getAccessibleName(photo)}" draggable="false" />
+          <img src="${photo.src}" alt="${getAccessibleName(photo)}" draggable="false" decoding="async" />
           <span class="swipe-card-copy">
             <strong>${escapeHtml(photoCaption(photo))}</strong>
             <small>${formatDate(photo.date)} · ${getCategoryById(photo.categoryId)?.name || "未分类"}</small>
@@ -1123,7 +1123,7 @@ function spawnPhotoBurst() {
     item.style.setProperty("--size", `${48 + Math.round(Math.random() * 35)}px`);
     item.style.setProperty("--duration", `${760 + Math.random() * 400}ms`);
     item.style.setProperty("--delay", `${Math.random() * 180}ms`);
-    item.innerHTML = `<img src="${photo.src}" alt="" />`;
+    item.innerHTML = `<img src="${photo.src}" alt="" decoding="async" />`;
     burstLayer.append(item);
   });
 
@@ -1192,7 +1192,7 @@ function openViewer(
   openingCoverImage.alt = "";
   openingPageGrid.innerHTML = shuffledCopy(viewerPhotos)
     .slice(0, 4)
-    .map((photo, index) => `<img src="${photo.src}" alt="" style="--index:${index}" />`)
+    .map((photo, index) => `<img src="${photo.src}" alt="" decoding="async" style="--index:${index}" />`)
     .join("");
   albumOpening.classList.remove("is-finishing");
   albumOpening.hidden = false;
@@ -1652,7 +1652,7 @@ function renderComposition() {
                 data-photo-id="${photo.id}"
                 aria-label="打开${getAccessibleName(photo)}"
               >
-                <img src="${photo.src}" alt="拼贴照片" />
+                <img src="${photo.src}" alt="拼贴照片" decoding="async" />
               </button>
             `,
           )
@@ -2202,7 +2202,7 @@ function reportPhotosMarkup(items, fallbackPhotos = []) {
           style="--photo-index:${index}"
           aria-label="打开${getAccessibleName(photo)}"
         >
-          <img src="${photo.src}" alt="" />
+          <img src="${photo.src}" alt="" decoding="async" />
         </button>
       `,
     )
@@ -2342,7 +2342,7 @@ function reportInsightsMarkup(data, stepCount) {
           latest
             ? `
               <button class="report-latest" type="button" data-report-photo="${latest.id}" aria-label="打开本报告最后一次拍摄的照片">
-                <img src="${latest.src}" alt="" />
+                <img src="${latest.src}" alt="" decoding="async" />
                 <span>
                   <small>LAST FRAME · ${formatPhotoMoment(latest.date)}</small>
                   <strong>最后一刻，你拍下了「${latestCategory}」</strong>
@@ -2433,7 +2433,7 @@ function reportAnnualCoverMarkup(data, stepCount) {
               .map(
                 (photo, index) => `
                   <span class="annual-cover-photo" style="--cover-photo-index:${index}">
-                    <img src="${photo.src}" alt="" />
+                    <img src="${photo.src}" alt="" decoding="async" />
                     <small>${photo.sourceCategory}</small>
                   </span>
                 `,
@@ -2772,7 +2772,7 @@ function getTimelinePhotoStackMarkup(group, index, side) {
     const photo = group.photos[(currentIndex + depth) % group.photos.length];
     return `
       <span class="timeline-photo-layer ${depth === 0 ? "is-top" : ""}" style="--layer:${depth}" aria-hidden="${depth ? "true" : "false"}">
-        <img src="${photo.src}" alt="${depth ? "" : getAccessibleName(currentPhoto)}" ${depth ? 'loading="lazy"' : ""} />
+        <img src="${photo.src}" alt="${depth ? "" : getAccessibleName(currentPhoto)}" ${depth ? 'loading="lazy"' : ""} decoding="async" />
       </span>
     `;
   }).reverse().join("");
@@ -2799,10 +2799,16 @@ function stepTimelinePhotoStack(groupIndex, direction) {
   const nextIndex =
     (currentIndex + direction + group.photos.length) % group.photos.length;
   timelinePhotoIndices.set(key, nextIndex);
-  const page = timelineContent.closest(".page");
-  const scrollTop = page?.scrollTop || 0;
-  renderTimeline();
-  if (page) page.scrollTop = scrollTop;
+  const stack = timelineContent.querySelector(
+    `[data-timeline-stack="${groupIndex}"]`,
+  );
+  if (stack) {
+    stack.outerHTML = getTimelinePhotoStackMarkup(
+      group,
+      groupIndex,
+      groupIndex % 2 === 0 ? "left" : "right",
+    );
+  }
   return true;
 }
 
@@ -2842,7 +2848,7 @@ function renderTimeline() {
                 <span class="timeline-category-image">
                   ${
                     cover
-                      ? `<img src="${cover.src}" alt="" loading="lazy" />`
+                      ? `<img src="${cover.src}" alt="" loading="lazy" decoding="async" />`
                       : `<svg viewBox="0 0 24 24" aria-hidden="true"><use href="#${getReportCategoryIcon(category)}"></use></svg>`
                   }
                 </span>
@@ -3677,6 +3683,7 @@ function bindEvents() {
       deltaX: 0,
       deltaY: 0,
       horizontal: false,
+      frameId: null,
     };
   });
 
@@ -3696,24 +3703,29 @@ function bindEvents() {
     }
     if (!drag.horizontal) return;
     event.preventDefault();
-    const direction = drag.deltaX < 0 ? -1 : 1;
-    const flipAmount = Math.min(58, Math.abs(drag.deltaX) * 0.42);
-    drag.topLayer.style.setProperty(
-      "--stack-drag-x",
-      `${Math.max(-42, Math.min(42, drag.deltaX * 0.24)).toFixed(1)}px`,
-    );
-    drag.topLayer.style.setProperty(
-      "--stack-flip-y",
-      `${(direction * flipAmount).toFixed(1)}deg`,
-    );
-    drag.topLayer.style.setProperty(
-      "--stack-shade",
-      Math.min(0.42, flipAmount / 130).toFixed(3),
-    );
-    drag.topLayer.style.setProperty(
-      "--stack-origin-x",
-      direction < 0 ? "0%" : "100%",
-    );
+    if (drag.frameId !== null) return;
+    drag.frameId = window.requestAnimationFrame(() => {
+      drag.frameId = null;
+      if (timelineSwipeDrag !== drag) return;
+      const direction = drag.deltaX < 0 ? -1 : 1;
+      const flipAmount = Math.min(58, Math.abs(drag.deltaX) * 0.42);
+      drag.topLayer.style.setProperty(
+        "--stack-drag-x",
+        `${Math.max(-42, Math.min(42, drag.deltaX * 0.24)).toFixed(1)}px`,
+      );
+      drag.topLayer.style.setProperty(
+        "--stack-flip-y",
+        `${(direction * flipAmount).toFixed(1)}deg`,
+      );
+      drag.topLayer.style.setProperty(
+        "--stack-shade",
+        Math.min(0.42, flipAmount / 130).toFixed(3),
+      );
+      drag.topLayer.style.setProperty(
+        "--stack-origin-x",
+        direction < 0 ? "0%" : "100%",
+      );
+    });
   });
 
   const finishTimelinePhotoSwipe = (event, cancelled = false) => {
@@ -3721,6 +3733,7 @@ function bindEvents() {
     if (!drag || drag.pointerId !== event.pointerId) return;
     timelineSwipeDrag = null;
     if (!drag.horizontal) return;
+    if (drag.frameId !== null) window.cancelAnimationFrame(drag.frameId);
     suppressTimelineClick = true;
     drag.stack.classList.remove("is-swiping");
     const shouldAdvance =
