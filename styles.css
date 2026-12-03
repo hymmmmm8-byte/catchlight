@@ -1864,7 +1864,7 @@ button,
   position: absolute;
   z-index: 5;
   color: rgba(34, 33, 31, 0.82);
-  font-family: "Segoe Print", "KaiTi", var(--font-sans);
+  font-family: var(--font-sans);
   pointer-events: none;
 }
 
@@ -1896,7 +1896,7 @@ button,
   border: 1px solid rgba(45, 43, 40, 0.15);
   background: rgba(240, 235, 224, 0.78);
   color: rgba(43, 40, 36, 0.45);
-  font-family: "Segoe Print", "Bradley Hand", var(--font-sans);
+  font-family: var(--font-sans);
   font-size: 7px;
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -1910,19 +1910,18 @@ button,
 
 .report-chapter .card-label {
   color: rgba(54, 50, 46, 0.52);
-  font-family: "Segoe Print", "Bradley Hand", var(--font-sans);
+  font-family: var(--font-sans);
   letter-spacing: 0.13em;
 }
 
 .report-chapter h3 {
   margin: 14px 0 7px;
   color: rgba(27, 26, 24, 0.9);
-  font-family: "Segoe Print", "Bradley Hand", "KaiTi", "STKaiti",
-    var(--font-sans);
+  font-family: var(--font-sans);
   font-size: 29px;
-  font-weight: 760;
-  letter-spacing: -0.035em;
-  line-height: 1.1;
+  font-weight: 820;
+  letter-spacing: -0.055em;
+  line-height: 1.08;
 }
 
 .report-chapter h3 strong {

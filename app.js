@@ -2578,11 +2578,10 @@ function turnReportPage(chapter, alreadyDragged = false) {
   chapter.style.transformOrigin = "100% 100%";
   if (!alreadyDragged) void chapter.offsetWidth;
   chapter.style.transition =
-    "transform 460ms cubic-bezier(.16,.72,.18,1), opacity 300ms ease, filter 300ms ease";
+    "transform 420ms cubic-bezier(.22,.72,.24,1), opacity 260ms ease, box-shadow 360ms ease";
   chapter.style.transform =
-    "translate3d(-42%, -2%, 0) rotateY(-62deg) rotateZ(-4deg) scale(.95)";
-  chapter.style.opacity = "0.08";
-  chapter.style.filter = "brightness(1.03)";
+    "translate3d(-9%, -1%, 0) rotateY(-13deg) rotateZ(-1.2deg) scale(.985)";
+  chapter.style.opacity = "0.32";
 
   window.setTimeout(() => {
     reportStep = hasNextStep ? reportStep + 1 : 0;
@@ -2592,7 +2591,7 @@ function turnReportPage(chapter, alreadyDragged = false) {
     window.setTimeout(() => {
       suppressReportClick = false;
     }, 120);
-  }, 380);
+  }, 350);
 }
 
 function getTimelineGroups(items) {
@@ -3230,9 +3229,9 @@ function bindEvents() {
     if (!drag.horizontal) return;
     event.preventDefault();
     const offset = Math.min(0, drag.deltaX);
-    drag.chapter.style.transform = `translate3d(${(offset * 0.18).toFixed(1)}px, ${(Math.abs(offset) * 0.025).toFixed(1)}px, 0) rotateY(${(offset / 6).toFixed(2)}deg) rotateZ(${(offset / 125).toFixed(2)}deg) scale(${(1 - Math.min(Math.abs(offset), 180) / 2700).toFixed(3)})`;
+    drag.chapter.style.transform = `translate3d(${(offset * 0.1).toFixed(1)}px, ${(Math.abs(offset) * 0.012).toFixed(1)}px, 0) rotateY(${(offset / 22).toFixed(2)}deg) rotateZ(${(offset / 260).toFixed(2)}deg) scale(${(1 - Math.min(Math.abs(offset), 180) / 4000).toFixed(3)})`;
     drag.chapter.style.opacity = String(
-      Math.max(0.64, 1 - Math.abs(offset) / 620),
+      Math.max(0.72, 1 - Math.abs(offset) / 780),
     );
   });
 
