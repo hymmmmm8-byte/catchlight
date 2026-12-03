@@ -1,5 +1,13 @@
 tools/
 __pycache__/
+/dist/
 *.log
 preview*.png
 swipepo-*.zip
+
+# wrangler files
+.wrangler
+.dev.vars*
+!.dev.vars.example
+.env*
+!.env.example

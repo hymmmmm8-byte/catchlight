@@ -2549,10 +2549,10 @@ button,
 .timeline-row {
   position: relative;
   display: grid;
-  min-height: 112px;
-  grid-template-columns: minmax(0, 1fr) 64px minmax(0, 1fr);
+  min-height: 128px;
+  grid-template-columns: minmax(0, 1fr) 54px minmax(0, 1fr);
   align-items: start;
-  gap: 7px;
+  gap: 8px;
   animation: report-chapter-in 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 
@@ -2620,47 +2620,247 @@ button,
   -webkit-backdrop-filter: blur(7px);
 }
 
-.timeline-node {
-  position: relative;
-  z-index: 2;
+.timeline-date-cell {
   display: flex;
-  min-height: 66px;
-  padding: 8px 2px;
-  align-items: center;
+  min-width: 0;
+  padding-top: 15px;
   flex-direction: column;
+  gap: 8px;
+}
+
+.timeline-date-cell--right {
+  align-items: flex-start;
+  text-align: left;
+}
+
+.timeline-date-cell--left {
+  align-items: flex-end;
+  text-align: right;
+}
+
+.timeline-date {
+  display: grid;
+  padding: 0;
   border: 0;
-  border-radius: 16px;
-  background: rgba(241, 241, 243, 0.94);
-  box-shadow:
-    0 7px 16px rgba(41, 38, 45, 0.12),
-    inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  background: transparent;
   color: rgba(38, 38, 42, 0.68);
 }
 
-.timeline-node strong {
+.timeline-date strong {
   font-family: "Arial Black", var(--font-sans);
   font-size: 20px;
-  letter-spacing: -0.05em;
+  font-weight: 900;
+  letter-spacing: -0.055em;
   line-height: 1;
 }
 
-.timeline-node small {
-  margin-top: 3px;
+.timeline-date small {
+  margin-top: 4px;
   color: rgba(43, 43, 47, 0.45);
-  font-size: 6px;
+  font-size: 7px;
   font-weight: 700;
   letter-spacing: 0.06em;
+}
+
+.timeline-memory {
+  display: block;
+  width: 100%;
+  max-width: 136px;
+  padding: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.62);
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.42);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6);
+  color: rgba(42, 42, 46, 0.68);
+  text-align: left;
+}
+
+.timeline-memory > span {
+  display: inline-flex;
+  min-height: 20px;
+  padding: 0 7px;
+  align-items: center;
+  border-radius: 999px;
+  background: rgba(35, 36, 40, 0.78);
+  color: #fff;
+  font-size: 8px;
+  font-weight: 720;
+}
+
+.timeline-memory p {
+  display: -webkit-box;
+  margin: 6px 0 0;
+  overflow: hidden;
+  font-size: 10px;
+  font-weight: 610;
+  line-height: 1.45;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+}
+
+.timeline-add {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  width: 43px;
+  height: 43px;
+  margin: 20px auto 0;
+  padding: 0;
+  place-items: center;
+  border: 3px solid rgba(245, 245, 246, 0.94);
+  border-radius: 50%;
+  background: rgba(31, 33, 38, 0.88);
+  box-shadow:
+    0 8px 17px rgba(41, 38, 45, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  color: #fff;
+  transition:
+    transform 180ms ease,
+    background-color 180ms ease;
+}
+
+.timeline-add:active {
+  transform: scale(0.92);
+}
+
+.timeline-add.has-entry {
+  background: #6a786e;
+}
+
+.timeline-add svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-width: 1.8;
+}
+
+.timeline-add small {
+  position: absolute;
+  top: calc(100% + 5px);
+  color: rgba(43, 43, 47, 0.48);
+  font-size: 8px;
+  font-weight: 680;
   white-space: nowrap;
 }
 
-.timeline-node i {
+.timeline-add.has-entry::after {
   position: absolute;
-  bottom: -5px;
-  width: 7px;
-  height: 7px;
-  border: 2px solid rgba(248, 248, 249, 0.92);
+  top: 1px;
+  right: 1px;
+  width: 8px;
+  height: 8px;
+  border: 2px solid rgba(245, 245, 246, 0.94);
   border-radius: 50%;
-  background: rgba(47, 47, 51, 0.72);
+  background: #dfad8e;
+  content: "";
+}
+
+.timeline-entry-sheet {
+  max-height: 84%;
+}
+
+.timeline-mood-picker {
+  display: flex;
+  padding: 2px 0 5px;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.timeline-mood-picker::-webkit-scrollbar {
+  display: none;
+}
+
+.timeline-mood-picker button {
+  display: inline-flex;
+  min-height: 39px;
+  padding: 0 12px;
+  align-items: center;
+  gap: 5px;
+  flex: 0 0 auto;
+  border: 1px solid rgba(255, 255, 255, 0.58);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.43);
+  color: rgba(42, 42, 46, 0.62);
+  font-size: 11px;
+  font-weight: 680;
+}
+
+.timeline-mood-picker button span {
+  font-size: 15px;
+}
+
+.timeline-mood-picker button.is-selected {
+  border-color: rgba(36, 38, 43, 0.74);
+  background: rgba(34, 36, 41, 0.88);
+  color: #fff;
+}
+
+.timeline-entry-field {
+  position: relative;
+  display: grid;
+  margin-top: 12px;
+  gap: 7px;
+  color: rgba(39, 39, 43, 0.64);
+  font-size: 11px;
+  font-weight: 680;
+}
+
+.timeline-entry-field textarea {
+  width: 100%;
+  min-height: 116px;
+  padding: 14px 14px 25px;
+  resize: vertical;
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  border-radius: 17px;
+  outline: 0;
+  background: rgba(255, 255, 255, 0.54);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 550;
+  line-height: 1.55;
+}
+
+.timeline-entry-field textarea:focus {
+  border-color: rgba(44, 49, 56, 0.3);
+  box-shadow: 0 0 0 3px rgba(44, 49, 56, 0.07);
+}
+
+.timeline-entry-field > small {
+  position: absolute;
+  right: 11px;
+  bottom: 8px;
+  color: rgba(43, 43, 47, 0.38);
+  font-size: 9px;
+  font-weight: 600;
+}
+
+.timeline-entry-actions {
+  display: grid;
+  margin-top: 12px;
+  grid-template-columns: auto 1fr;
+  gap: 8px;
+}
+
+.timeline-entry-actions .import-button {
+  height: 49px;
+}
+
+.timeline-entry-delete {
+  padding: 0 15px;
+  border: 1px solid rgba(126, 65, 69, 0.14);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.38);
+  color: rgba(126, 65, 69, 0.7);
+  font-size: 11px;
+  font-weight: 680;
+}
+
+.timeline-entry-delete[hidden] {
+  display: none;
 }
 
 .timeline-empty {

@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#b8b7b9" />
     <title>CatchLight · 拾光相册</title>
-    <link rel="stylesheet" href="styles.css?v=report-insights-1" />
+    <link rel="stylesheet" href="styles.css?v=timeline-notes-1" />
   </head>
   <body>
     <div class="desktop-ambient" aria-hidden="true">
@@ -333,6 +333,46 @@
         </section>
       </div>
 
+      <div class="sheet-layer" id="timelineEntrySheet" hidden>
+        <button class="sheet-backdrop" type="button" data-close-sheet aria-label="关闭记录"></button>
+        <section class="bottom-sheet timeline-entry-sheet" role="dialog" aria-modal="true" aria-labelledby="timelineEntryTitle">
+          <span class="sheet-handle" aria-hidden="true"></span>
+          <div class="sheet-heading">
+            <div>
+              <p class="hero-kicker">A NOTE FOR THIS DAY</p>
+              <h2 id="timelineEntryTitle">记录这一刻</h2>
+            </div>
+            <button class="sheet-close" type="button" data-close-sheet aria-label="关闭">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-x"></use></svg>
+            </button>
+          </div>
+          <p class="sheet-description" id="timelineEntryDate">给这段时间留下一点心情，或者记下发生过的事。</p>
+          <form id="timelineEntryForm">
+            <div class="timeline-mood-picker" id="timelineMoodPicker" role="group" aria-label="选择心情">
+              <button type="button" data-mood="开心"><span>☀</span>开心</button>
+              <button type="button" data-mood="平静"><span>☁</span>平静</button>
+              <button type="button" data-mood="想念"><span>♡</span>想念</button>
+              <button type="button" data-mood="惊喜"><span>✦</span>惊喜</button>
+              <button type="button" data-mood="纪念"><span>◌</span>纪念</button>
+            </div>
+            <label class="timeline-entry-field">
+              <span>心情或事件</span>
+              <textarea
+                id="timelineEntryText"
+                maxlength="160"
+                rows="4"
+                placeholder="例如：那天在海边等到很晚，风很舒服。"
+              ></textarea>
+              <small><span id="timelineEntryCount">0</span>/160</small>
+            </label>
+            <div class="timeline-entry-actions">
+              <button class="timeline-entry-delete" id="deleteTimelineEntryButton" type="button">删除记录</button>
+              <button class="import-button" type="submit">保存记录</button>
+            </div>
+          </form>
+        </section>
+      </div>
+
       <div class="viewer" id="viewer" hidden>
         <div class="viewer-backdrop"></div>
         <div class="viewer-wash" aria-hidden="true"></div>
@@ -437,7 +477,7 @@
     </div>
     </div>
 
-    <script src="photo-library/manifest.js?v=report-insights-1"></script>
-    <script src="app.js?v=report-insights-1"></script>
+    <script src="photo-library/manifest.js?v=timeline-notes-1"></script>
+    <script src="app.js?v=timeline-notes-1"></script>
   </body>
 </html>

@@ -23,6 +23,15 @@ const categoryForm = document.querySelector("#categoryForm");
 const categoryNameInput = document.querySelector("#categoryNameInput");
 const categorySheetTitle = document.querySelector("#categorySheetTitle");
 const categorySheetDescription = document.querySelector("#categorySheetDescription");
+const timelineEntrySheet = document.querySelector("#timelineEntrySheet");
+const timelineEntryForm = document.querySelector("#timelineEntryForm");
+const timelineEntryDate = document.querySelector("#timelineEntryDate");
+const timelineMoodPicker = document.querySelector("#timelineMoodPicker");
+const timelineEntryText = document.querySelector("#timelineEntryText");
+const timelineEntryCount = document.querySelector("#timelineEntryCount");
+const deleteTimelineEntryButton = document.querySelector(
+  "#deleteTimelineEntryButton",
+);
 
 const viewer = document.querySelector("#viewer");
 const closeViewerButton = document.querySelector("#closeViewerButton");
@@ -111,9 +120,13 @@ let timelineSubcategoryId = null;
 let timelineGroups = [];
 let usageByDay = {};
 let usageSessionStartedAt = null;
+let timelineEntries = {};
+let timelineEntryContext = null;
+let selectedTimelineMood = null;
 
 const FAVORITES_STORAGE_KEY = "catchlight-favorite-photos-v1";
 const USAGE_STORAGE_KEY = "catchlight-usage-by-day-v1";
+const TIMELINE_ENTRIES_STORAGE_KEY = "catchlight-timeline-entries-v1";
 
 const palettes = [
   { sky: "#b9cfda", horizon: "#e7c8b8", ground: "#6f7b75", accent: "#d59d8b" },
@@ -600,8 +613,125 @@ function setupSheets() {
 
   document.querySelectorAll("[data-close-sheet]").forEach((button) => {
     button.addEventListener("click", () => {
-      closeSheet(button.closest(".sheet-layer"));
+      const sheet = button.closest(".sheet-layer");
+      if (sheet === timelineEntrySheet) {
+        closeTimelineEntryEditor();
+      } else {
+        closeSheet(sheet);
+      }
     });
+  });
+}
+
+function loadTimelineEntries() {
+  try {
+    const saved = JSON.parse(
+      window.localStorage.getItem(TIMELINE_ENTRIES_STORAGE_KEY) || "{}",
+    );
+    timelineEntries =
+      saved && typeof saved === "object" && !Array.isArray(saved) ? saved : {};
+  } catch {
+    timelineEntries = {};
+  }
+}
+
+function saveTimelineEntries() {
+  try {
+    window.localStorage.setItem(
+      TIMELINE_ENTRIES_STORAGE_KEY,
+      JSON.stringify(timelineEntries),
+    );
+  } catch {
+    // Notes remain available for the current session when storage is disabled.
+  }
+}
+
+function getTimelineEntryKey(scale, groupKey) {
+  return `${scale}:${groupKey}`;
+}
+
+function getTimelineEntry(scale, groupKey) {
+  const entry = timelineEntries[getTimelineEntryKey(scale, groupKey)];
+  return entry && (entry.mood || entry.text) ? entry : null;
+}
+
+function setSelectedTimelineMood(mood) {
+  selectedTimelineMood = mood || null;
+  timelineMoodPicker.querySelectorAll("[data-mood]").forEach((button) => {
+    const isSelected = button.dataset.mood === selectedTimelineMood;
+    button.classList.toggle("is-selected", isSelected);
+    button.setAttribute("aria-pressed", String(isSelected));
+  });
+}
+
+function updateTimelineEntryCount() {
+  timelineEntryCount.textContent = String(timelineEntryText.value.length);
+}
+
+function openTimelineEntryEditor(groupIndex, trigger = null) {
+  const group = timelineGroups[Number(groupIndex)];
+  if (!group) return;
+  const key = getTimelineEntryKey(timelineScale, group.key);
+  const entry = timelineEntries[key];
+
+  timelineEntryContext = { key, group, trigger };
+  timelineEntryDate.textContent = `${group.label} · ${group.photos.length} 张照片。给这一天留下心情或事件。`;
+  timelineEntryText.value = entry?.text || "";
+  deleteTimelineEntryButton.hidden = !entry;
+  setSelectedTimelineMood(entry?.mood || null);
+  updateTimelineEntryCount();
+  openSheet(timelineEntrySheet);
+  window.setTimeout(
+    () => timelineEntryText.focus({ preventScroll: true }),
+    120,
+  );
+}
+
+function closeTimelineEntryEditor() {
+  closeSheet(timelineEntrySheet);
+  timelineEntryContext = null;
+  selectedTimelineMood = null;
+}
+
+function setupTimelineEntryEditor() {
+  loadTimelineEntries();
+  timelineMoodPicker.addEventListener("click", (event) => {
+    const moodButton = event.target.closest("[data-mood]");
+    if (!moodButton) return;
+    setSelectedTimelineMood(
+      selectedTimelineMood === moodButton.dataset.mood
+        ? null
+        : moodButton.dataset.mood,
+    );
+  });
+  timelineEntryText.addEventListener("input", updateTimelineEntryCount);
+  timelineEntryForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (!timelineEntryContext) return;
+    const text = timelineEntryText.value.trim();
+    if (!selectedTimelineMood && !text) {
+      showToast("选择一个心情，或写下发生了什么");
+      return;
+    }
+    timelineEntries[timelineEntryContext.key] = {
+      mood: selectedTimelineMood,
+      text,
+      updatedAt: Date.now(),
+    };
+    saveTimelineEntries();
+    const groupLabel = timelineEntryContext.group.label;
+    closeTimelineEntryEditor();
+    renderTimeline();
+    showToast(`已记录 ${groupLabel} 的那一刻`);
+  });
+  deleteTimelineEntryButton.addEventListener("click", () => {
+    if (!timelineEntryContext) return;
+    delete timelineEntries[timelineEntryContext.key];
+    saveTimelineEntries();
+    const groupLabel = timelineEntryContext.group.label;
+    closeTimelineEntryEditor();
+    renderTimeline();
+    showToast(`已删除 ${groupLabel} 的记录`);
   });
 }
 
@@ -2434,44 +2564,57 @@ function renderTimeline() {
               .map((group, index) => {
                 const sample = group.photos[0];
                 const isLeft = index % 2 === 0;
-                return `
-                  <article class="timeline-row ${isLeft ? "timeline-row--left" : "timeline-row--right"}">
-                    ${
-                      isLeft
-                        ? `<button
-                            class="timeline-sample timeline-sample--left"
-                            type="button"
-                            data-timeline-node="${index}"
-                            aria-label="查看${group.label}的全部${group.photos.length}张照片"
-                          >
-                            <img src="${sample.src}" alt="" loading="lazy" />
-                            <span>${group.photos.length} 张</span>
-                          </button>`
-                        : '<span class="timeline-spacer" aria-hidden="true"></span>'
-                    }
+                const entry = getTimelineEntry(timelineScale, group.key);
+                const photoMarkup = `
+                  <button
+                    class="timeline-sample timeline-sample--${isLeft ? "left" : "right"}"
+                    type="button"
+                    data-timeline-node="${index}"
+                    aria-label="查看${group.label}的全部${group.photos.length}张照片"
+                  >
+                    <img src="${sample.src}" alt="" loading="lazy" />
+                    <span>${group.photos.length} 张</span>
+                  </button>
+                `;
+                const dateMarkup = `
+                  <div class="timeline-date-cell timeline-date-cell--${isLeft ? "right" : "left"}">
                     <button
-                      class="timeline-node"
+                      class="timeline-date"
                       type="button"
                       data-timeline-node="${index}"
-                      aria-label="查看${group.label}的全部照片"
+                      aria-label="查看${group.label}的全部${group.photos.length}张照片"
                     >
                       <strong>${group.major}</strong>
                       <small>${group.minor}</small>
-                      <i aria-hidden="true"></i>
                     </button>
                     ${
-                      isLeft
-                        ? '<span class="timeline-spacer" aria-hidden="true"></span>'
-                        : `<button
-                            class="timeline-sample timeline-sample--right"
+                      entry
+                        ? `<button
+                            class="timeline-memory"
                             type="button"
-                            data-timeline-node="${index}"
-                            aria-label="查看${group.label}的全部${group.photos.length}张照片"
+                            data-timeline-edit="${index}"
+                            aria-label="编辑${group.label}的心情或事件"
                           >
-                            <img src="${sample.src}" alt="" loading="lazy" />
-                            <span>${group.photos.length} 张</span>
+                            <span>${escapeHtml(entry.mood || "记录")}</span>
+                            <p>${escapeHtml(entry.text || "这一刻，被轻轻记下。")}</p>
                           </button>`
+                        : ""
                     }
+                  </div>
+                `;
+                return `
+                  <article class="timeline-row ${isLeft ? "timeline-row--left" : "timeline-row--right"}">
+                    ${isLeft ? photoMarkup : dateMarkup}
+                    <button
+                      class="timeline-add ${entry ? "has-entry" : ""}"
+                      type="button"
+                      data-timeline-add="${index}"
+                      aria-label="记录${group.label}的心情或事件"
+                    >
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-plus"></use></svg>
+                      <small>${entry ? "已记录" : "记录"}</small>
+                    </button>
+                    ${isLeft ? dateMarkup : photoMarkup}
                   </article>
                 `;
               })
@@ -3041,6 +3184,18 @@ function bindEvents() {
       return;
     }
 
+    const addButton = event.target.closest("[data-timeline-add]");
+    if (addButton) {
+      openTimelineEntryEditor(addButton.dataset.timelineAdd, addButton);
+      return;
+    }
+
+    const editButton = event.target.closest("[data-timeline-edit]");
+    if (editButton) {
+      openTimelineEntryEditor(editButton.dataset.timelineEdit, editButton);
+      return;
+    }
+
     const nodeButton = event.target.closest("[data-timeline-node]");
     if (!nodeButton) return;
     const group = timelineGroups[Number(nodeButton.dataset.timelineNode)];
@@ -3232,6 +3387,7 @@ function initialize() {
   setFontSize(getSavedFontSize());
   updatePhoneScale();
   setupSheets();
+  setupTimelineEntryEditor();
   bindEvents();
   loadFavoritePhotoIds();
   setupUsageTracking();
