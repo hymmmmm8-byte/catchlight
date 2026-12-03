@@ -26,6 +26,16 @@ function unauthorizedResponse() {
   });
 }
 
+function cacheControlFor(pathname) {
+  if (/\.(?:avif|gif|jpe?g|png|svg|webp)$/i.test(pathname)) {
+    return "private, max-age=31536000, immutable";
+  }
+  if (/\.(?:css|js)$/i.test(pathname)) {
+    return "private, max-age=86400";
+  }
+  return "private, no-cache";
+}
+
 export default {
   async fetch(request, env) {
     if (!env.SITE_PASSWORD) {
@@ -52,7 +62,10 @@ export default {
 
     const response = await env.ASSETS.fetch(request);
     const protectedResponse = new Response(response.body, response);
-    protectedResponse.headers.set("Cache-Control", "private, no-store");
+    protectedResponse.headers.set(
+      "Cache-Control",
+      cacheControlFor(new URL(request.url).pathname),
+    );
     protectedResponse.headers.set("Vary", "Authorization");
     return protectedResponse;
   },
