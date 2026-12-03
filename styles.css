@@ -1661,16 +1661,15 @@ button,
   gap: 12px;
   padding-bottom: 4px;
   backface-visibility: hidden;
-  transform-origin: left center;
+  perspective: 1100px;
   touch-action: pan-y;
-  will-change: transform, opacity;
 }
 
-.report-stage.is-page-dragging {
+.report-chapter.is-page-dragging {
   transition: none !important;
 }
 
-.report-stage.is-page-dragging .report-chapter {
+.report-chapter.is-page-dragging {
   box-shadow:
     16px 24px 48px rgba(43, 40, 47, 0.19),
     4px 5px 0 rgba(255, 255, 255, 0.24);
@@ -1769,6 +1768,8 @@ button,
     0 20px 42px rgba(43, 40, 47, 0.13),
     4px 5px 0 rgba(255, 255, 255, 0.28),
     inset 0 1px 0 rgba(255, 255, 255, 0.82);
+  backface-visibility: hidden;
+  transform-origin: 100% 100%;
   animation: report-chapter-in 460ms cubic-bezier(0.16, 0.78, 0.2, 1) both;
 }
 
@@ -1789,12 +1790,20 @@ button,
 
 .report-chapter::after {
   position: absolute;
-  width: 160px;
-  height: 160px;
-  right: -70px;
-  bottom: -65px;
-  border: 1px solid rgba(255, 255, 255, 0.24);
-  border-radius: 50%;
+  z-index: 4;
+  right: 0;
+  bottom: 0;
+  width: 47px;
+  height: 47px;
+  background:
+    linear-gradient(
+      135deg,
+      rgba(223, 215, 204, 0.08) 0 48%,
+      rgba(255, 255, 255, 0.74) 49% 52%,
+      rgba(213, 205, 195, 0.52) 53%
+    );
+  clip-path: polygon(100% 0, 100% 100%, 0 100%);
+  box-shadow: -4px -4px 9px rgba(49, 45, 51, 0.08);
   content: "";
   pointer-events: none;
 }

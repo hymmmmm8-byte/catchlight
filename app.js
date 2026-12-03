@@ -1152,7 +1152,10 @@ function openViewer(
     viewerMode === "classify" ? null : options.categoryId || null;
   viewerBasePhotos = [...nextPhotos];
   viewerPhotos = [...nextPhotos];
-  stackPhotos = shuffledCopy(nextPhotos);
+  stackPhotos =
+    options.preserveOrder || options.skipOpening
+      ? [...nextPhotos]
+      : shuffledCopy(nextPhotos);
   viewerTitleLabel = title;
   viewerMetaLabel = meta;
   viewerTrigger = trigger;
@@ -1625,7 +1628,7 @@ function renderComposition() {
   const categoryChartData = getCategoryChartData();
   const colorBreakdown = getColorBreakdown();
   const leadingColor = colorBreakdown[0] || { name: "暂无", percent: 0 };
-  const collage = shuffledCopy(classifiedPhotos).slice(0, 3);
+  const collage = classifiedPhotos.slice(0, 3);
 
   compositionContent.innerHTML = `
     <article class="content-card content-card--hero">
@@ -2203,21 +2206,8 @@ function getReportStepCount() {
   return 3;
 }
 
-function reportActionsMarkup(isFinal, nextLabel = "继续看") {
-  if (isFinal) {
-    return `
-      <div class="report-final-actions">
-        <button class="report-text-button" type="button" data-report-restart>从头再看</button>
-        <button class="report-next-button" type="button" data-report-restart>完成</button>
-      </div>
-    `;
-  }
-  return `
-    <button class="report-next-button" type="button" data-report-next>
-      ${nextLabel}
-      <span>${String(reportStep + 2).padStart(2, "0")}</span>
-    </button>
-  `;
+function reportActionsMarkup() {
+  return "";
 }
 
 function formatPhotoMoment(date) {
@@ -2459,10 +2449,6 @@ function renderReportStep(data) {
             <span><strong>${Math.abs(data.difference)}</strong><small>${data.difference >= 0 ? "同比增加" : "同比减少"}</small></span>
             <span><strong>${data.share}%</strong><small>占全部照片</small></span>
           </div>
-          <button class="report-next-button" type="button" data-report-next>
-            往下继续看
-            <span>02</span>
-          </button>
         </article>
       </div>
     `;
@@ -2495,10 +2481,6 @@ function renderReportStep(data) {
               ? `<p class="report-side-note">还有 ${data.currentPhotos.length - topCategoryCount} 张照片尚未分类。</p>`
               : ""
           }
-          <button class="report-next-button" type="button" data-report-next>
-            继续看子分类
-            <span>03</span>
-          </button>
         </article>
       </div>
     `;
@@ -2565,6 +2547,30 @@ function renderReportStep(data) {
 function renderReport() {
   const data = getReportViewModel(reportPeriod);
   reportContent.innerHTML = renderReportStep(data);
+}
+
+function turnReportPage(chapter, alreadyDragged = false) {
+  if (!chapter) return;
+  suppressReportClick = true;
+  const hasNextStep = reportStep < getReportStepCount() - 1;
+  chapter.style.transformOrigin = "100% 100%";
+  if (!alreadyDragged) void chapter.offsetWidth;
+  chapter.style.transition =
+    "transform 460ms cubic-bezier(.16,.72,.18,1), opacity 300ms ease, filter 300ms ease";
+  chapter.style.transform =
+    "translate3d(-42%, -2%, 0) rotateY(-62deg) rotateZ(-4deg) scale(.95)";
+  chapter.style.opacity = "0.08";
+  chapter.style.filter = "brightness(1.03)";
+
+  window.setTimeout(() => {
+    reportStep = hasNextStep ? reportStep + 1 : 0;
+    renderReport();
+    const page = reportContent.closest(".page");
+    if (page) page.scrollTop = 0;
+    window.setTimeout(() => {
+      suppressReportClick = false;
+    }, 120);
+  }, 380);
 }
 
 function getTimelineGroups(items) {
@@ -3139,6 +3145,18 @@ function bindEvents() {
       return;
     }
 
+    const chapter = event.target.closest(".report-chapter");
+    const interactive = event.target.closest(
+      "button, a, input, textarea, select, summary, label",
+    );
+    if (chapter && !interactive) {
+      const bounds = chapter.getBoundingClientRect();
+      if (event.clientX >= bounds.left + bounds.width * 0.68) {
+        turnReportPage(chapter);
+        return;
+      }
+    }
+
     const reportCategory = event.target.closest("[data-report-category]");
     if (!reportCategory) return;
     const category = getCategoryById(reportCategory.dataset.reportCategory);
@@ -3159,15 +3177,15 @@ function bindEvents() {
 
   reportContent.addEventListener("pointerdown", (event) => {
     if (event.pointerType === "mouse" && event.button !== 0) return;
-    const stage = event.target.closest(".report-stage");
-    if (!stage) return;
+    const chapter = event.target.closest(".report-chapter");
+    if (!chapter) return;
     reportSwipeDrag = {
       pointerId: event.pointerId,
       startX: event.clientX,
       startY: event.clientY,
       deltaX: 0,
       deltaY: 0,
-      stage,
+      chapter,
       horizontal: false,
     };
   });
@@ -3183,15 +3201,16 @@ function bindEvents() {
       Math.abs(drag.deltaX) > Math.abs(drag.deltaY) * 1.15
     ) {
       drag.horizontal = true;
-      drag.stage.classList.add("is-page-dragging");
+      drag.chapter.classList.add("is-page-dragging");
+      drag.chapter.style.transformOrigin = "100% 100%";
       reportContent.setPointerCapture?.(event.pointerId);
     }
     if (!drag.horizontal) return;
     event.preventDefault();
     const offset = Math.min(0, drag.deltaX);
-    drag.stage.style.transform = `translateX(${(offset * 0.78).toFixed(1)}px) rotateY(${(offset / 22).toFixed(2)}deg) scale(${(1 - Math.min(Math.abs(offset), 180) / 2600).toFixed(3)})`;
-    drag.stage.style.opacity = String(
-      Math.max(0.58, 1 - Math.abs(offset) / 520),
+    drag.chapter.style.transform = `translate3d(${(offset * 0.18).toFixed(1)}px, ${(Math.abs(offset) * 0.025).toFixed(1)}px, 0) rotateY(${(offset / 6).toFixed(2)}deg) rotateZ(${(offset / 125).toFixed(2)}deg) scale(${(1 - Math.min(Math.abs(offset), 180) / 2700).toFixed(3)})`;
+    drag.chapter.style.opacity = String(
+      Math.max(0.64, 1 - Math.abs(offset) / 620),
     );
   });
 
@@ -3200,39 +3219,25 @@ function bindEvents() {
     if (!drag || drag.pointerId !== event.pointerId) return;
     reportSwipeDrag = null;
     if (!drag.horizontal) return;
-    drag.stage.classList.remove("is-page-dragging");
-    suppressReportClick = true;
+    drag.chapter.classList.remove("is-page-dragging");
     const shouldTurn =
       !cancelled &&
       drag.deltaX < -54 &&
       Math.abs(drag.deltaX) > Math.abs(drag.deltaY);
-    const hasNextStep = reportStep < getReportStepCount() - 1;
-    drag.stage.style.transition =
-      "transform 300ms cubic-bezier(.18,.78,.2,1), opacity 240ms ease";
-
-    if (shouldTurn && hasNextStep) {
-      drag.stage.style.transform =
-        "translateX(-105%) rotateY(-18deg) scale(.97)";
-      drag.stage.style.opacity = "0";
-      window.setTimeout(() => {
-        reportStep += 1;
-        renderReport();
-        const page = reportContent.closest(".page");
-        if (page) page.scrollTop = 0;
-        window.setTimeout(() => {
-          suppressReportClick = false;
-        }, 120);
-      }, 280);
+    if (shouldTurn) {
+      turnReportPage(drag.chapter, true);
       return;
     }
 
-    drag.stage.style.transform = "";
-    drag.stage.style.opacity = "";
-    if (shouldTurn && !hasNextStep) showToast("已经是报告的最后一页");
+    suppressReportClick = true;
+    drag.chapter.style.transition =
+      "transform 260ms cubic-bezier(.18,.78,.2,1), opacity 220ms ease";
+    drag.chapter.style.transform = "";
+    drag.chapter.style.opacity = "";
     window.setTimeout(() => {
       suppressReportClick = false;
-      drag.stage.style.transition = "";
-    }, 320);
+      drag.chapter.style.transition = "";
+    }, 280);
   };
 
   reportContent.addEventListener("pointerup", (event) => {
