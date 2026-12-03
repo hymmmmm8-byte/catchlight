@@ -109,6 +109,11 @@ let timelineScale = "month";
 let timelineCategoryId = "animals";
 let timelineSubcategoryId = null;
 let timelineGroups = [];
+let usageByDay = {};
+let usageSessionStartedAt = null;
+
+const FAVORITES_STORAGE_KEY = "catchlight-favorite-photos-v1";
+const USAGE_STORAGE_KEY = "catchlight-usage-by-day-v1";
 
 const palettes = [
   { sky: "#b9cfda", horizon: "#e7c8b8", ground: "#6f7b75", accent: "#d59d8b" },
@@ -166,6 +171,143 @@ let categories = [
 let customCategorySequence = 0;
 let categoryParentId = null;
 const favoritePhotoIds = new Set();
+
+function loadFavoritePhotoIds() {
+  try {
+    const saved = JSON.parse(
+      window.localStorage.getItem(FAVORITES_STORAGE_KEY) || "[]",
+    );
+    favoritePhotoIds.clear();
+    if (Array.isArray(saved)) {
+      saved.forEach((photoId) => {
+        if (typeof photoId === "string") favoritePhotoIds.add(photoId);
+      });
+    }
+  } catch {
+    favoritePhotoIds.clear();
+  }
+}
+
+function saveFavoritePhotoIds() {
+  try {
+    window.localStorage.setItem(
+      FAVORITES_STORAGE_KEY,
+      JSON.stringify([...favoritePhotoIds]),
+    );
+  } catch {
+    // Favorites still work for the current session when storage is unavailable.
+  }
+}
+
+function getLocalDayKey(timestamp = Date.now()) {
+  const date = new Date(timestamp);
+  return [
+    date.getFullYear(),
+    String(date.getMonth() + 1).padStart(2, "0"),
+    String(date.getDate()).padStart(2, "0"),
+  ].join("-");
+}
+
+function loadUsageByDay() {
+  try {
+    const saved = JSON.parse(
+      window.localStorage.getItem(USAGE_STORAGE_KEY) || "{}",
+    );
+    usageByDay =
+      saved && typeof saved === "object" && !Array.isArray(saved) ? saved : {};
+  } catch {
+    usageByDay = {};
+  }
+}
+
+function addUsageDuration(target, startTimestamp, endTimestamp) {
+  let cursor = startTimestamp;
+  while (cursor < endTimestamp) {
+    const day = new Date(cursor);
+    const nextDay = new Date(
+      day.getFullYear(),
+      day.getMonth(),
+      day.getDate() + 1,
+    ).getTime();
+    const segmentEnd = Math.min(endTimestamp, nextDay);
+    const key = getLocalDayKey(cursor);
+    target[key] = (Number(target[key]) || 0) + segmentEnd - cursor;
+    cursor = segmentEnd;
+  }
+}
+
+function startUsageSession() {
+  if (usageSessionStartedAt !== null || document.visibilityState === "hidden") {
+    return;
+  }
+  usageSessionStartedAt = Date.now();
+}
+
+function flushUsageSession() {
+  if (usageSessionStartedAt === null) return;
+  const endedAt = Date.now();
+  addUsageDuration(usageByDay, usageSessionStartedAt, endedAt);
+  usageByDay = Object.fromEntries(
+    Object.entries(usageByDay).map(([key, value]) => [
+      key,
+      Math.round(Number(value) || 0),
+    ]),
+  );
+  usageSessionStartedAt = null;
+  try {
+    window.localStorage.setItem(USAGE_STORAGE_KEY, JSON.stringify(usageByDay));
+  } catch {
+    // Usage can continue to be counted for the current session.
+  }
+}
+
+function getUsageSnapshot() {
+  const snapshot = { ...usageByDay };
+  if (usageSessionStartedAt !== null) {
+    addUsageDuration(snapshot, usageSessionStartedAt, Date.now());
+  }
+  return snapshot;
+}
+
+function getUsageDuration(start, end) {
+  return Object.entries(getUsageSnapshot()).reduce((total, [key, duration]) => {
+    const [year, month, day] = key.split("-").map(Number);
+    const date = new Date(year, month - 1, day);
+    return date >= start && date < end ? total + (Number(duration) || 0) : total;
+  }, 0);
+}
+
+function formatUsageDuration(duration) {
+  const minutes = Math.floor(duration / 60000);
+  if (minutes < 1) return "不到 1 分钟";
+  if (minutes < 60) return `${minutes} 分钟`;
+  const hours = Math.floor(minutes / 60);
+  const remainingMinutes = minutes % 60;
+  if (hours < 24) {
+    return remainingMinutes
+      ? `${hours} 小时 ${remainingMinutes} 分钟`
+      : `${hours} 小时`;
+  }
+  const days = Math.floor(hours / 24);
+  const remainingHours = hours % 24;
+  return remainingHours ? `${days} 天 ${remainingHours} 小时` : `${days} 天`;
+}
+
+function setupUsageTracking() {
+  loadUsageByDay();
+  startUsageSession();
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") {
+      flushUsageSession();
+    } else {
+      startUsageSession();
+    }
+  });
+  window.addEventListener("pagehide", flushUsageSession);
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted) startUsageSession();
+  });
+}
 
 function getCategoryById(id) {
   return categories.find((category) => category.id === id);
@@ -1028,6 +1170,10 @@ function undoLastPhotoDeletion() {
   ) {
     sessionPhotos.push(pending.photo);
   }
+  if (pending.wasFavorite) {
+    favoritePhotoIds.add(pending.photo.id);
+    saveFavoritePhotoIds();
+  }
 
   if (isViewerOpen) {
     if (!viewerBasePhotos.some((photo) => photo.id === pending.photo.id)) {
@@ -1051,15 +1197,21 @@ function finishStackSwipe(photoId, direction) {
 
   if (direction === "right") {
     favoritePhotoIds.add(photoId);
+    saveFavoritePhotoIds();
     showToast(`已收藏「${photoCaption(photo)}」`);
   } else {
     const deletedIndex = photos.findIndex((item) => item.id === photoId);
-    lastDeletedPhoto = { photo, index: deletedIndex };
+    lastDeletedPhoto = {
+      photo,
+      index: deletedIndex,
+      wasFavorite: favoritePhotoIds.has(photoId),
+    };
     photos = photos.filter((item) => item.id !== photoId);
     sessionPhotos = sessionPhotos.filter((item) => item.id !== photoId);
     viewerBasePhotos = viewerBasePhotos.filter((item) => item.id !== photoId);
     viewerPhotos = viewerPhotos.filter((item) => item.id !== photoId);
     favoritePhotoIds.delete(photoId);
+    saveFavoritePhotoIds();
     updateAppSummary();
     renderInsights();
     showToast(`已删除「${photoCaption(photo)}」`, {
@@ -1762,6 +1914,21 @@ function getReportViewModel(type) {
     : null;
   const difference = currentPhotos.length - previousPhotos.length;
   const share = Math.round((currentPhotos.length / total) * 100);
+  const favoritePhotos = currentPhotos.filter((photo) =>
+    favoritePhotoIds.has(photo.id),
+  );
+  const cityCounts = Object.entries(
+    currentPhotos.reduce((counts, photo) => {
+      if (!photo.city) return counts;
+      counts[photo.city] = (counts[photo.city] || 0) + 1;
+      return counts;
+    }, {}),
+  )
+    .map(([name, count]) => ({ name, count }))
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, "zh-CN"));
+  const latestPhoto = [...currentPhotos].sort(
+    (a, b) => b.date.getTime() - a.date.getTime(),
+  )[0] || null;
 
   return {
     ...range,
@@ -1776,6 +1943,13 @@ function getReportViewModel(type) {
     peakDay: findPeakGroup(currentPhotos, "day"),
     difference,
     share,
+    favoritePhotos,
+    favoriteCount: favoritePhotos.length,
+    usageDuration: getUsageDuration(range.start, range.end),
+    cityCounts,
+    cityCount: cityCounts.length,
+    locatedPhotos: currentPhotos.filter((photo) => photo.city).length,
+    latestPhoto,
   };
 }
 
@@ -1817,7 +1991,7 @@ function reportPhotosMarkup(items, fallbackPhotos = []) {
 }
 
 function getReportStepCount() {
-  if (reportPeriod === "year") return 5;
+  if (reportPeriod === "year") return 6;
   if (reportPeriod === "month") return 4;
   return 3;
 }
@@ -1836,6 +2010,93 @@ function reportActionsMarkup(isFinal, nextLabel = "继续看") {
       ${nextLabel}
       <span>${String(reportStep + 2).padStart(2, "0")}</span>
     </button>
+  `;
+}
+
+function formatPhotoMoment(date) {
+  return `${date.getMonth() + 1}月${date.getDate()}日 · ${String(
+    date.getHours(),
+  ).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
+}
+
+function reportInsightsMarkup(data, stepCount) {
+  const latest = data.latestPhoto;
+  const latestCategory = getRootCategoryForPhoto(latest)?.name || "尚未分类";
+  const latestCity = latest?.city || "未记录城市";
+  const cityPills = data.cityCounts.length
+    ? data.cityCounts
+        .map(
+          (city) =>
+            `<span><strong>${city.name}</strong><small>${city.count} 张</small></span>`,
+        )
+        .join("")
+    : `<span class="is-empty">这些照片暂时没有位置信息</span>`;
+
+  return `
+    <div class="report-stage">
+      <div class="report-topline">
+        ${reportPeriodSwitchMarkup()}
+        <div class="report-progress" aria-label="报告进度">
+          ${Array.from({ length: stepCount }, (_, index) =>
+            `<span class="${index === reportStep ? "is-active" : ""}"></span>`,
+          ).join("")}
+        </div>
+      </div>
+      <article class="report-chapter report-insights" style="--report-accent:${latest ? getRootCategoryForPhoto(latest)?.color || "#a5a1a8" : "#a5a1a8"}">
+        <p class="card-label">CHAPTER 04 · YOUR YEAR IN NUMBERS</p>
+        <h3>这一年的拾光，<br>藏在 <strong>四件小事</strong> 里</h3>
+        <div class="report-insight-grid">
+          <article>
+            <span class="report-insight-icon">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-heart"></use></svg>
+            </span>
+            <strong>${data.favoriteCount}</strong>
+            <small>张照片被收藏</small>
+          </article>
+          <article>
+            <span class="report-insight-icon report-insight-icon--clock" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"></circle><path d="M12 7.5V12l3 2"></path></svg>
+            </span>
+            <strong>${formatUsageDuration(data.usageDuration)}</strong>
+            <small>使用拾光的时间</small>
+          </article>
+          <article>
+            <span class="report-insight-icon report-insight-icon--pin" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M12 21s6-5.1 6-11a6 6 0 1 0-12 0c0 5.9 6 11 6 11Z"></path><circle cx="12" cy="10" r="2.2"></circle></svg>
+            </span>
+            <strong>${data.cityCount}</strong>
+            <small>座城市留下足迹</small>
+          </article>
+        </div>
+        <div class="report-city-strip" aria-label="照片所在城市">
+          ${cityPills}
+        </div>
+        <p class="report-chapter-copy report-location-copy">
+          ${data.locatedPhotos
+            ? `其中 <strong>${data.locatedPhotos}</strong> 张照片带着位置信息，替你记住了走过的路。`
+            : "照片位置会随着拍摄信息一起，慢慢拼成你的地图。"}
+        </p>
+        ${
+          latest
+            ? `
+              <button class="report-latest" type="button" data-report-photo="${latest.id}" aria-label="打开本报告最后一次拍摄的照片">
+                <img src="${latest.src}" alt="" />
+                <span>
+                  <small>LAST FRAME · ${formatPhotoMoment(latest.date)}</small>
+                  <strong>最后一刻，你拍下了「${latestCategory}」</strong>
+                  <em>${latestCity}</em>
+                </span>
+                <i aria-hidden="true">↗</i>
+              </button>
+            `
+            : `<div class="report-latest is-empty">这个时间范围里还没有照片。</div>`
+        }
+        ${reportActionsMarkup(
+          reportStep === stepCount - 1,
+          "继续看最热闹的月份",
+        )}
+      </article>
+    </div>
   `;
 }
 
@@ -2014,14 +2275,18 @@ function renderReportStep(data) {
 
   if (reportStep === 3) {
     if (reportPeriod === "year") {
-      return reportPeakMarkup(
-        data.peakMonth,
-        "月",
-        stepCount,
-        "继续看照片最多的一天",
-      );
+      return reportInsightsMarkup(data, stepCount);
     }
     return reportPeakMarkup(data.peakDay, "日", stepCount);
+  }
+
+  if (reportStep === 4) {
+    return reportPeakMarkup(
+      data.peakMonth,
+      "月",
+      stepCount,
+      "继续看照片最多的一天",
+    );
   }
 
   return reportPeakMarkup(data.peakDay, "日", stepCount);
@@ -2968,6 +3233,8 @@ function initialize() {
   updatePhoneScale();
   setupSheets();
   bindEvents();
+  loadFavoritePhotoIds();
+  setupUsageTracking();
   photos.forEach((photo) => {
     if (photo.categoryId && !getCategoryById(photo.categoryId)) {
       photo.categoryId = null;
