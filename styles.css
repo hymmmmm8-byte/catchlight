@@ -3165,11 +3165,27 @@ button,
       calc(var(--layer, 0) * -4px)
     )
     rotate(calc(var(--layer, 0) * 1.1deg * var(--stack-direction)))
-    translateX(var(--stack-drag-x, 0px));
+    translateX(var(--stack-drag-x, 0px))
+    rotateY(var(--stack-flip-y, 0deg));
   transform-origin: 50% 90%;
+  backface-visibility: hidden;
   transition:
-    transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    transform 260ms cubic-bezier(0.25, 0.46, 0.45, 0.94),
     opacity 160ms ease;
+}
+
+.timeline-photo-layer::after {
+  position: absolute;
+  z-index: 3;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    rgba(31, 27, 24, 0.02),
+    rgba(31, 27, 24, 0.36)
+  );
+  content: "";
+  opacity: var(--stack-shade, 0);
+  pointer-events: none;
 }
 
 .timeline-photo-stack.is-swiping .timeline-photo-layer {
@@ -3177,6 +3193,7 @@ button,
 }
 
 .timeline-photo-layer.is-top {
+  transform-origin: var(--stack-origin-x, 50%) center;
   box-shadow:
     0 12px 23px rgba(38, 35, 42, 0.2),
     0 3px 7px rgba(38, 35, 42, 0.09);

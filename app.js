@@ -2662,6 +2662,8 @@ function turnReportPage(chapter, alreadyDragged = false) {
   if (!chapter) return;
   suppressReportClick = true;
   const hasNextStep = reportStep < getReportStepCount() - 1;
+  const page = reportContent.closest(".page");
+  const scrollTop = page?.scrollTop || 0;
   chapter.closest(".report-paper-stack")?.classList.add("is-turning");
   chapter.style.transformOrigin = "left center";
   chapter.style.willChange = "transform, opacity";
@@ -2675,8 +2677,12 @@ function turnReportPage(chapter, alreadyDragged = false) {
   window.setTimeout(() => {
     reportStep = hasNextStep ? reportStep + 1 : 0;
     renderReport();
-    const page = reportContent.closest(".page");
-    if (page) page.scrollTop = 0;
+    if (page) {
+      page.scrollTop = scrollTop;
+      window.requestAnimationFrame(() => {
+        if (activePage === "report") page.scrollTop = scrollTop;
+      });
+    }
     window.setTimeout(() => {
       suppressReportClick = false;
     }, 120);
@@ -3659,9 +3665,12 @@ function bindEvents() {
     if (event.pointerType === "mouse" && event.button !== 0) return;
     const stack = event.target.closest("[data-timeline-stack]");
     if (!stack) return;
+    const topLayer = stack.querySelector(".timeline-photo-layer.is-top");
+    if (!topLayer) return;
     timelineSwipeDrag = {
       pointerId: event.pointerId,
       stack,
+      topLayer,
       groupIndex: Number(stack.dataset.timelineStack),
       startX: event.clientX,
       startY: event.clientY,
@@ -3687,9 +3696,23 @@ function bindEvents() {
     }
     if (!drag.horizontal) return;
     event.preventDefault();
-    drag.stack.style.setProperty(
+    const direction = drag.deltaX < 0 ? -1 : 1;
+    const flipAmount = Math.min(58, Math.abs(drag.deltaX) * 0.42);
+    drag.topLayer.style.setProperty(
       "--stack-drag-x",
       `${Math.max(-42, Math.min(42, drag.deltaX * 0.24)).toFixed(1)}px`,
+    );
+    drag.topLayer.style.setProperty(
+      "--stack-flip-y",
+      `${(direction * flipAmount).toFixed(1)}deg`,
+    );
+    drag.topLayer.style.setProperty(
+      "--stack-shade",
+      Math.min(0.42, flipAmount / 130).toFixed(3),
+    );
+    drag.topLayer.style.setProperty(
+      "--stack-origin-x",
+      direction < 0 ? "0%" : "100%",
     );
   });
 
@@ -3704,14 +3727,25 @@ function bindEvents() {
       !cancelled &&
       Math.abs(drag.deltaX) > 34 &&
       Math.abs(drag.deltaX) > Math.abs(drag.deltaY);
-    if (shouldAdvance) {
-      stepTimelinePhotoStack(drag.groupIndex, drag.deltaX < 0 ? 1 : -1);
+    const group = timelineGroups[drag.groupIndex];
+    if (shouldAdvance && group?.photos.length > 1) {
+      const direction = drag.deltaX < 0 ? -1 : 1;
+      drag.topLayer.style.setProperty(
+        "--stack-flip-y",
+        `${direction * 88}deg`,
+      );
+      drag.topLayer.style.setProperty("--stack-shade", "0.46");
+      window.setTimeout(() => {
+        stepTimelinePhotoStack(drag.groupIndex, direction);
+      }, 220);
     } else {
-      drag.stack.style.setProperty("--stack-drag-x", "0px");
+      drag.topLayer.style.setProperty("--stack-drag-x", "0px");
+      drag.topLayer.style.setProperty("--stack-flip-y", "0deg");
+      drag.topLayer.style.setProperty("--stack-shade", "0");
     }
     window.setTimeout(() => {
       suppressTimelineClick = false;
-    }, 180);
+    }, shouldAdvance ? 320 : 180);
   };
 
   timelineContent.addEventListener("pointerup", (event) => {
